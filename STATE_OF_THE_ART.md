@@ -82,7 +82,10 @@ ones) gives overall F1: humans 87.9, best RAG (GPT-3.5) 41.4, GPT-4-turbo
 
 **With gpt-4.1-mini as answer model** (run `locomo-gpt41-combined`, 28 Nov
 2026; storing and search unchanged): J (gpt-4o-mini judge) **70.1** (single
-68.9, multi 69.5, temporal 80.4, open 47.9), official F1 54.4. This is the
+68.9, multi 69.5, temporal 80.4, open 47.9), official F1 54.4. **Plus wording
+rules for short answers** (run `locomo-wording-combined`, tracker E023):
+J **70.6** (single 70.9, multi 69.9, temporal 75.4, open 54.2), official F1
+**56.1**. This is the
 same answer model + judge as the independent harness in Table 2, where Zep
 scored 63.8, Supermemory 73.5, MemMachine 73.9, Letta 77.1, Mem0 77.7 and
 MemOS 88.8 (their answer prompts may differ from ours).

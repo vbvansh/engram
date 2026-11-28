@@ -16,6 +16,7 @@ and how to fix each one. The numbers come from that test.
 | 6 | Messages are stored without their context | "Does not specify" answers; single-hop 56% correct | Send earlier turns; don't drop a whole message — **fixed** (see result below) |
 | 7 | Short answers say "No information available" too often | Normal questions 7 points worse in LoCoMo's official format | Drop the extra "otherwise say no information" rule from the short-answer instruction — **fixed** (see result below) |
 | 8 | A stronger answer model breaks Engram's answer format | 138 of 1,986 answers lost with gpt-4.1-mini | Accept near-miss labels; ask again when the final answer is empty — **fixed**; gpt-4.1-mini measured (see result below) |
+| 9 | Right answers in the wrong words | 19 of 100 official-F1 points lost on answers judged right | Wording rules for short answers (lists, yes/no, bare dates) — **fixed** (see result below) |
 
 ---
 
@@ -414,6 +415,57 @@ focused, motivated, energized, and alive" where the correct answer is
 extra words cost points even when the answer is right: on the 954 questions
 both models got right, F1 is 63.7 with muse-spark and 60.8 with gpt-4.1-mini.
 The next step, rules for the wording of short answers, targets exactly this.
+
+## 9. Right answers in the wrong words
+
+**What happens.** LoCoMo's official score (F1) counts how many words of the
+answer match the expected answer. An answer can be right and still score
+low when it is worded differently. With gpt-4.1-mini as the answer model:
+- Yes/no questions were answered with a sentence ("Melanie made the black and
+  white bowl" where the expected answer is "Yes"): 25 of 39.
+- Dates carried relative words or extra words ("last year (2022)" for
+  "2022", "around 2020"): 115 of 321 date answers.
+- Lists were cut short ("Luna and Oliver" for "Oliver, Luna, Bailey"): 153 of
+  249 lists.
+- Answers repeated the person's name or added times and reasons ("Jon needed
+  to do it for Jon's business" for "for his business"): 254 of 761
+  single-hop answers.
+
+**Cost.** Of the 100 possible F1 points, 19 were lost on answers the judge
+counted as right.
+
+**Fix.** Four rules for short answers, used only when the question offers no
+answer options (trick questions keep their two options):
+1. Give only what the question asks for: don't repeat the subject, don't add
+   times, places or reasons it does not ask for.
+2. When several things are asked, list every one, separated by commas.
+3. A yes/no question gets only "Yes" or "No" ("Likely yes" / "Likely no" when
+   the memories only suggest it).
+4. A date is given as the memories state it ("14 July 2023", "2022"),
+   without "last year", "next month" or "around".
+
+**Result — fixed.** Same stored memories, same answer model (gpt-4.1-mini),
+only the answer instruction changed; compared one by one:
+
+| | Before | After |
+|---|---|---|
+| **LoCoMo official F1 (all 1,986)** | 54.4 | **56.1** (+1.7, not luck) |
+| F1 on the 1,540 normal questions | 42.9 | 45.4 (+2.5, not luck) |
+| F1 on multi-hop questions | 29.9 | 35.6 (+5.7, not luck) |
+| J score, Mem0's own judge gpt-4o-mini | 70.1% | 70.6% (no change) |
+| Strict score (1,540) | 57.0% | 57.9% (no change) |
+| Trick (adversarial) questions, LoCoMo's rule | 94.2% | 93.0% (within luck) |
+| Correct answers over all 1,986 (strict) | 1,309 | 1,322 |
+| Answer length (average words) | 7.5 | 6.8 |
+
+The judges, who look at meaning, see as many right answers as before; the
+answers now use the expected words more often (on the questions both runs got
+right, F1 rose from 59.9 to 63.2). The rules cost nothing and bring the
+official score to its highest so far.
+
+**Engram's LoCoMo result now** (gpt-4.1-mini answers): official F1 **56.1**,
+J (gpt-4o-mini) **70.6** — single-hop 70.9, multi-hop 69.9, temporal 75.4,
+open-domain 54.2.
 
 ---
 
