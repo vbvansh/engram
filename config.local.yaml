@@ -87,7 +87,10 @@ consolidation:
   max_backlog: 10000
 
 retrieval:
-  max_l1_vector_results: 12
+  # Search depth: how many memories search returns and keeps (the planner may
+  # lower it per question). 12 until E023; 30 from E024 (2026-11-28): 38% of
+  # the memories search missed ranked 13-30 (PROBLEMS_AND_FIXES problem 10).
+  max_l1_vector_results: 30
   overview_budget_tokens: 6000
   full_doc_budget_tokens: 20000
 
