@@ -17,6 +17,8 @@ and how to fix each one. The numbers come from that test.
 | 7 | Short answers say "No information available" too often | Normal questions 7 points worse in LoCoMo's official format | Drop the extra "otherwise say no information" rule from the short-answer instruction — **fixed** (see result below) |
 | 8 | A stronger answer model breaks Engram's answer format | 138 of 1,986 answers lost with gpt-4.1-mini | Accept near-miss labels; ask again when the final answer is empty — **fixed**; gpt-4.1-mini measured (see result below) |
 | 9 | Right answers in the wrong words | 19 of 100 official-F1 points lost on answers judged right | Wording rules for short answers (lists, yes/no, bare dates) — **fixed** (see result below) |
+| 10 | Search stops too early | 208 of 453 wrong answers: the right memory was stored but never reached the answer model | Search deeper (30 instead of 12 memories) — **proposed** |
+| 11 | The store-or-skip gate throws away real facts | 27% of messages never stored; 45 of 453 wrong answers | Gate instruction for conversations between two people; store again — **proposed** |
 
 ---
 
@@ -466,6 +468,69 @@ official score to its highest so far.
 **Engram's LoCoMo result now** (gpt-4.1-mini answers): official F1 **56.1**,
 J (gpt-4o-mini) **70.6** — single-hop 70.9, multi-hop 69.9, temporal 75.4,
 open-domain 54.2.
+
+## Where wrong answers lose their memory (analysis, 2026-11-28)
+
+LoCoMo marks the conversation turns that hold each answer. Engram records
+which message every stored fact came from, so each of the 453 wrong answers
+(normal questions, judged by gpt-4o-mini) was traced: was the fact stored,
+did search find it, did it reach the answer model? Search was re-run with a
+dummy answer model (nothing stored, no paid calls).
+
+| Where the memory got lost | Wrong answers (453) |
+|---|---|
+| Never stored: the store-or-skip gate skipped the message (problem 11) | 45 (10%) |
+| Stored, but search did not find it (problem 10) | 168 (37%) |
+| Found, but dropped when the list was cut to 12 (problem 10) | 40 (9%) |
+| Kept, but cut from the answer context by its size limit | 21 (5%) |
+| Reached the answer model, answer still wrong | 178 (39%) |
+| Stored without any facts | 1 |
+
+For right answers (150 checked), the memory reached the answer model 87% of
+the time. Multi-hop questions need several memories: of 138 wrong ones, only
+16 got all their pieces to the answer model.
+
+## 10. Search stops too early
+
+**What happens.** Engram's search returns the 12 memories closest in meaning
+to the question (setting `retrieval.max_l1_vector_results`) and keeps at
+most 12. A conversation has about 320 stored memories. Ranking every memory
+of the conversation for the questions where search missed shows that the
+right memory is often just below the cut:
+
+| Position of the right memory | Missed by search (168) | Found (239) |
+|---|---|---|
+| top 12 | 6% | 89% |
+| 13–30 | **38%** | 6% |
+| 31–50 | 16% | 3% |
+| 51–100 | 17% | 2% |
+| beyond 100 (different words) | 24% | 1% |
+
+**Cost.** 168 + 40 wrong answers whose memory was stored but never reached
+the answer model.
+
+**Fix (proposed).** Search deeper: 30 memories instead of 12 (one setting).
+That would bring 44% of the missed memories and the 40 dropped ones into the
+answer context. More memories also mean more distraction, so it must be
+measured on all questions, with trick questions watched. Memories beyond
+position 100 need a different search (by keywords, or a reworded question).
+
+## 11. The store-or-skip gate throws away real facts
+
+**What happens.** Before storing a message pair, Engram asks a model whether
+it holds anything worth remembering. It skipped 807 of 3,011 LoCoMo pairs
+(27%), including real facts: "Yesterday, I took up some community work with
+my friends from church" was judged "pure social encouragement"; "I've been
+playing my favourite game called Apex Legends" was skipped too. The gate's
+instruction is written for a user talking to an AI assistant; LoCoMo is two
+people talking, and facts sit in both turns (53 of the skipped answer turns
+were in the "assistant" slot, 35 in the "user" slot).
+
+**Cost.** 45 of 453 wrong normal answers (and 24 trick questions) had all
+their answer turns skipped.
+
+**Fix (proposed).** Tell the gate that both turns may come from people and
+that any fact in either turn counts; then store all conversations again.
 
 ---
 
