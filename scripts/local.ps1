@@ -25,7 +25,8 @@
 #   .\scripts\local.ps1 lme-score <dir>  # official LongMemEval grading (gpt-4o judge, OpenAI key)
 
 #
-# Overrides (environment variables): ENGRAM_LOCAL_ENV_FILE, ENGRAM_LOCAL_PYTHON.
+# Overrides (environment variables): ENGRAM_LOCAL_ENV_FILE, ENGRAM_LOCAL_PYTHON,
+# ENGRAM_HF_ONLINE=1 (allow Hugging Face downloads on a new machine).
 
 # A plain (non-advanced) param block with a single parameter, so every extra
 # word lands in $args and is passed through to the Python script unchanged.
@@ -60,8 +61,11 @@ $env:ENGRAM_CONFIG_PATH = Join-Path $RepoRoot "config.local.yaml"
 $env:ENGRAM_LOG_FORMAT = "plain"
 # The embedding model is already in the local Hugging Face cache; skip the
 # per-start online update check (the production Dockerfile does the same).
-$env:HF_HUB_OFFLINE = "1"
-$env:TRANSFORMERS_OFFLINE = "1"
+# On a new machine set $env:ENGRAM_HF_ONLINE = "1" until the model is cached.
+if ($env:ENGRAM_HF_ONLINE -ne "1") {
+    $env:HF_HUB_OFFLINE = "1"
+    $env:TRANSFORMERS_OFFLINE = "1"
+}
 
 # Default interpreter: Code\.engram_new (kept separate from the old repo's
 # Code\.engram, which has the old `engram` package installed under the same name).
