@@ -17,7 +17,7 @@ and how to fix each one. The numbers come from that test.
 | 7 | Short answers say "No information available" too often | Normal questions 7 points worse in LoCoMo's official format | Drop the extra "otherwise say no information" rule from the short-answer instruction — **fixed** (see result below) |
 | 8 | A stronger answer model breaks Engram's answer format | 138 of 1,986 answers lost with gpt-4.1-mini | Accept near-miss labels; ask again when the final answer is empty — **fixed**; gpt-4.1-mini measured (see result below) |
 | 9 | Right answers in the wrong words | 19 of 100 official-F1 points lost on answers judged right | Wording rules for short answers (lists, yes/no, bare dates) — **fixed** (see result below) |
-| 10 | Search stops too early | 208 of 453 wrong answers: the right memory was stored but never reached the answer model | Search deeper (30 instead of 12 memories) — **proposed** |
+| 10 | Search stops too early | 208 of 453 wrong answers: the right memory was stored but never reached the answer model | Search deeper (30 instead of 12 memories) — **fixed** (see result below) |
 | 11 | The store-or-skip gate throws away real facts | 27% of messages never stored; 45 of 453 wrong answers | Gate instruction for conversations between two people; store again — **proposed** |
 
 ---
@@ -509,11 +509,33 @@ right memory is often just below the cut:
 **Cost.** 168 + 40 wrong answers whose memory was stored but never reached
 the answer model.
 
-**Fix (proposed).** Search deeper: 30 memories instead of 12 (one setting).
-That would bring 44% of the missed memories and the 40 dropped ones into the
-answer context. More memories also mean more distraction, so it must be
-measured on all questions, with trick questions watched. Memories beyond
-position 100 need a different search (by keywords, or a reworded question).
+**Fix.** Search deeper: 30 memories instead of 12 (one setting). Memories
+beyond position 100 need a different search (by keywords, or a reworded
+question) — not done yet.
+
+**Result — fixed.** A quick check first: of 30 questions whose missed memory
+ranked 13–30, the memory now reached the answer model in 20 (before: 0).
+Then all questions were asked again (same memories, same answer model and
+wording rules) and compared one by one:
+
+| | Depth 12 | Depth 30 |
+|---|---|---|
+| J score, Mem0's own judge gpt-4o-mini (1,540) | 70.6% | **73.0%** (+2.4, not luck) |
+| Strict score (1,540) | 57.9% | **60.3%** (+2.5, not luck) |
+| **LoCoMo official F1 (all 1,986)** | 56.1 | **57.8** (+1.7, not luck) |
+| Multi-hop questions (strict) | 33.3% | 39.7% (+6.4, not luck) |
+| Trick questions, LoCoMo's rule | 93.0% | 92.2% (within luck) |
+| Correct answers over all 1,986 (strict) | 1,322 | 1,349 |
+| Text the answer model reads (median) | 1,300 tokens | 3,000 tokens |
+
+Multi-hop questions gained most: they need several memories, and a bigger
+window lets more of them through. The price is about twice the answer-model
+cost per question and two seconds more per question. Our strict judge showed
+trick questions 2.5 points lower, but 9 of its 19 "losses" were the same
+answer as before graded differently; the real change is about 3 questions.
+
+**Engram's LoCoMo result now:** official F1 **57.8**, J (gpt-4o-mini)
+**73.0** — single-hop 72.7, multi-hop 73.4, temporal 79.1, open-domain 53.1.
 
 ## 11. The store-or-skip gate throws away real facts
 
