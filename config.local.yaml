@@ -29,16 +29,19 @@ core_model:
 #   "https://opencode.ai/zen/go/v1", api_key ${OPENCODE_GO_API_KEY},
 #   reasoning_effort "low".
 # Experiment M1 (2026-12-01) used "gpt-4o-mini-2024-07-18" (tracker E027:
-# clearly weaker). Back to the reference answer model of E025 / lme-eval-v1.
+# clearly weaker). Experiment M2 (2026-12-02): "gpt-5-2025-08-07", a reasoning
+# model. The reference answer model of E025 / lme-eval-v1 is
+# "gpt-4.1-mini-2025-04-14" with reasoning_effort null — switch back after M2.
 frontier_llm:
   provider: "openai_responses"
-  model_path: "gpt-4.1-mini-2025-04-14"
+  model_path: "gpt-5-2025-08-07"
   api_base: "https://api.openai.com/v1"
   api_key: ${OPENAI_API_KEY}
   # Kept at 1 like before, so the model is the only change.
   temperature: 1
-  # Not a reasoning model: send no reasoning setting.
-  reasoning_effort: null
+  # GPT-5 thinks before answering; "low" keeps that short (the same effort
+  # muse-spark used). Hidden reasoning counts against max_tokens (4096).
+  reasoning_effort: "low"
 
 canonical_memory:
   enabled: true
