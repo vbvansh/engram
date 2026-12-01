@@ -87,7 +87,10 @@ rules for short answers** (run `locomo-wording-combined`, tracker E023):
 J **70.6** (single 70.9, multi 69.9, temporal 75.4, open 54.2), official F1
 **56.1**. **Plus deeper search** (30 memories instead of 12; run
 `locomo-depth30-combined`, tracker E025): J **73.0** (single 72.7, multi
-73.4, temporal 79.1, open 53.1), official F1 **57.8**. This is the
+73.4, temporal 79.1, open 53.1), official F1 **57.8**. **With gpt-4o-mini
+as answer model** (Table 1's setup; run `locomo-m1-combined`, tracker E027):
+J **64.4**, official F1 52.9 — level with Mem0 (66.9) and Zep as run by Mem0
+(66.0), above LangMem (58.1). The gpt-4.1-mini result is the
 same answer model + judge as the independent harness in Table 2, where Zep
 scored 63.8, Supermemory 73.5, MemMachine 73.9, Letta 77.1, Mem0 77.7 and
 MemOS 88.8 (their answer prompts may differ from ours).
