@@ -11,15 +11,23 @@ api:
   api_key: ${ENGRAM_API_KEY}
   admin_key: ${ENGRAM_ADMIN_KEY}
 
+# Storing + planning model (gate, fact extraction, query planner, overviews).
+# Experiment M3 (2026-12-07): "gpt-4.1-mini-2025-04-14" on OpenAI. Every run
+# up to M2 and the tag lme-eval-v1 use muse-spark; previous values, to switch
+# back: model_path "muse-spark-1.3-contributor", api_base
+# "https://opencode.ai/zen/go/v1", api_key ${OPENCODE_GO_API_KEY},
+# reasoning_effort "low". A different storing model needs a new store
+# (tenant run m3), not the ctx1 memories.
 core_model:
   provider: "openai_responses"
-  model_path: "muse-spark-1.3-contributor"
-  api_base: "https://opencode.ai/zen/go/v1"
-  api_key: ${OPENCODE_GO_API_KEY}
-  # This provider accepts temperature=1 only.
+  model_path: "gpt-4.1-mini-2025-04-14"
+  api_base: "https://api.openai.com/v1"
+  api_key: ${OPENAI_API_KEY}
+  # Kept at 1 like before, so the model is the only change.
   temperature: 1
   max_tokens: 2048
-  reasoning_effort: "low"
+  # Not a reasoning model: send no reasoning setting.
+  reasoning_effort: null
   timeout_seconds: 60
 
 # Answer step only (planning and storing use core_model). Answer-model
