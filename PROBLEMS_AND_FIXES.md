@@ -562,8 +562,9 @@ format, every question answered (failed answers asked again).
 
 | Answer model | Official F1 (all 1,986) | J, judge gpt-4o-mini (1,540) | Strict (1,540) | Trick questions (LoCoMo rule) |
 |---|---|---|---|---|
-| gpt-4.1-mini (current) | **57.8** | **73.0** | **60.3%** | **92.2%** |
+| gpt-4.1-mini (current) | 57.8 | **73.0** | **60.3%** | 92.2% |
 | gpt-4o-mini (M1, 1 Dec 2026) | 52.9 | 64.4 | 51.9% | 83.2% |
+| GPT-5, low reasoning effort (M2, 2–7 Dec 2026) | **60.9** | 72.4 | 60.2% | **93.3%** |
 
 gpt-4o-mini is clearly weaker with exactly the same memories (all differences
 not luck, every category lower). It answers "no information" or "not
@@ -576,6 +577,15 @@ gpt-4o-mini is the answer model (and judge) of the Mem0 paper, so this run
 can be placed in that paper's table: Engram 64.4 against Mem0 66.9, Zep (as
 run by Mem0) 66.0, LangMem 58.1 and OpenAI's memory 52.9. In this setup the
 judge grades answers written by the same model, as in the Mem0 paper.
+
+GPT-5 gets exactly as many questions right as gpt-4.1-mini (J and strict
+unchanged; 1,348 against 1,349 correct over all questions), but its answers
+are shorter and closer to the expected words, so LoCoMo's official F1 rises
+by 3.1 points (not luck; open-domain F1 +12.4). It costs about seven times as
+much per answer. Together the two experiments show where Engram's remaining
+errors are: a weaker answer model loses about 9 points, a stronger one gains
+none — the missing answers are mostly memories that were never found or never
+stored, not answers the model got wrong.
 
 ---
 
