@@ -551,6 +551,17 @@ were in the "assistant" slot, 35 in the "user" slot).
 **Cost.** 45 of 453 wrong normal answers (and 24 trick questions) had all
 their answer turns skipped.
 
+**A different gate model makes it worse (experiment M3, store of 8 Dec
+2026).** With gpt-4.1-mini instead of muse-spark as the storing model, the
+gate skipped 1,061 of 3,011 pairs (35%). Of the 1,257 pairs that hold an
+answer it skipped 195 (muse-spark: 89), so 128 normal questions lost every
+answer turn (muse-spark: 63) — 90 questions lost, 65 of which Engram had
+answered right, against 25 gained. Its reasons show the same mistake: "I
+bought it a year ago in Paris" (when Jolene bought her snake) and "It's a
+mix of drama and romance!" (the genre of Joanna's screenplay) were "casual,
+no user-specific information". The pairs it does keep give more facts (4.1
+per pair against 3.0).
+
 **Fix (proposed).** Tell the gate that both turns may come from people and
 that any fact in either turn counts; then store all conversations again.
 
