@@ -62,7 +62,13 @@ import psycopg
 # Allow running as `python benchmarks/run_locomo.py` from the repo root.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check_quota import blocked_windows, fetch_usage, format_usage  # noqa: E402
+from check_quota import (  # noqa: E402
+    OPENAI_BILLING_URL,
+    blocked_windows,
+    fetch_usage,
+    format_usage,
+    openai_preflight,
+)
 from engram_client import DrainConfig, DrainTimeout, EngramClient, EngramError  # noqa: E402
 from envfile import load_env_file  # noqa: E402
 from judge import API_KEY_ENVS, DEFAULT_MODEL, OpenCodeJudge, judge_api_key  # noqa: E402
@@ -280,6 +286,16 @@ def run(args: argparse.Namespace) -> int:
                 return 3
         except Exception as err:  # non-fatal: never block a run on telemetry
             print(f"  (quota check unavailable: {err})")
+        # OpenAI is prepaid: with no credit left every answer becomes "temporarily
+        # unavailable" and the run still finishes (locomo-1209020655). One tiny
+        # call per OpenAI model of the Engram config before any work.
+        print("openai:")
+        problems = openai_preflight()
+        if problems:
+            print(f"\nerror: OpenAI cannot serve Engram's models ({'; '.join(problems)}). "
+                  f"Aborting before wasting time. Credit: {OPENAI_BILLING_URL} "
+                  f"(or pass --skip-quota-check).", file=sys.stderr)
+            return 3
 
     conversations = load_locomo(args.data)
     # Index conversations before slicing so a chunked run keeps stable ids.
@@ -572,7 +588,8 @@ def main() -> int:
     p.add_argument("--env-file", default=None,
                    help="path to the env file (auto: ./.env.local, ./.env, ../.env)")
     p.add_argument("--skip-quota-check", action="store_true",
-                   help="run even if the provider reports an exhausted quota")
+                   help="run even if OpenCode reports an exhausted quota or the "
+                        "OpenAI test call fails")
     p.add_argument("--reuse-tenant", default=None, metavar="TENANT_OR_TEMPLATE",
                    help="query an already-ingested tenant instead of re-ingesting; "
                         "may contain {conv}, e.g. locomo-0930120000-c{conv}")

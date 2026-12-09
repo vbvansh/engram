@@ -48,6 +48,7 @@ import psycopg
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from engram_client import DrainConfig, DrainTimeout, EngramClient, EngramError  # noqa: E402
 from envfile import load_env_file  # noqa: E402
+from check_quota import OPENAI_BILLING_URL, openai_preflight  # noqa: E402
 from run_locomo import run_config  # noqa: E402
 
 QUESTION_TYPES = (
@@ -141,6 +142,16 @@ def run(args: argparse.Namespace) -> int:
     if not admin_key:
         print("error: ENGRAM_ADMIN_KEY is required", file=sys.stderr)
         return 2
+    if not args.skip_quota_check:
+        # OpenAI is prepaid: with no credit every answer fails, yet the run
+        # finishes. One tiny call per OpenAI model of the Engram config first.
+        print("openai:")
+        problems = openai_preflight()
+        if problems:
+            print(f"\nerror: OpenAI cannot serve Engram's models ({'; '.join(problems)}). "
+                  f"Aborting before wasting time. Credit: {OPENAI_BILLING_URL} "
+                  f"(or pass --skip-quota-check).", file=sys.stderr)
+            return 3
     data = json.loads(Path(args.data).read_text(encoding="utf-8"))
     questions = select_questions(data, args.per_type, args.seed, args.question_ids)
     run_id = datetime.now().strftime("%m%d%H%M%S")
@@ -269,6 +280,8 @@ def main() -> int:
     p.add_argument("--drain-timeout", type=float, default=10800.0)
     p.add_argument("--out", default="benchmarks/results")
     p.add_argument("--env-file", default=None)
+    p.add_argument("--skip-quota-check", action="store_true",
+                   help="run even if the OpenAI test call fails")
     return run(p.parse_args())
 
 

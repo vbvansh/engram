@@ -15,7 +15,7 @@
 #   .\scripts\local.ps1 dispatcher    # outbox -> Temporal dispatcher (own terminal)
 #   .\scripts\local.ps1 smoke         # end-to-end smoke test (needs api/worker/dispatcher running)
 #   .\scripts\local.ps1 isolation     # tenant tagging + retrieval-leak check
-#   .\scripts\local.ps1 quota         # OpenCode quota (shared workspace)
+#   .\scripts\local.ps1 quota         # OpenCode quota (shared workspace) + OpenAI credit (tiny test calls)
 #   .\scripts\local.ps1 judge-test    # judge self-test, expect 4/4
 #   .\scripts\local.ps1 bench <args>  # run_locomo.py, e.g. bench --start-conv 0 --limit-convs 1
 #   .\scripts\local.ps1 merge <dirs>  # merge_results.py over run directories
