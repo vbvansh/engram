@@ -58,7 +58,7 @@ case "$cmd" in
     dispatcher) exec "$python" -m engram.temporal.dispatcher ;;
     smoke)      exec "$python" benchmarks/smoke_canonical.py ;;
     isolation)  exec "$python" benchmarks/diag_isolation.py ;;
-    quota)      exec "$python" benchmarks/check_quota.py ;;
+    quota)      exec "$python" benchmarks/check_quota.py "$@" ;;
     judge-test) exec "$python" benchmarks/judge.py ;;
     bench)      exec "$python" benchmarks/run_locomo.py "$@" ;;
     merge)      exec "$python" benchmarks/merge_results.py "$@" ;;

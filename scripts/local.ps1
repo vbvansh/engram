@@ -87,7 +87,7 @@ switch ($Command) {
     "dispatcher" { & $Python -m engram.temporal.dispatcher }
     "smoke"      { & $Python benchmarks\smoke_canonical.py }
     "isolation"  { & $Python benchmarks\diag_isolation.py }
-    "quota"      { & $Python benchmarks\check_quota.py }
+    "quota"      { & $Python benchmarks\check_quota.py @Rest }
     "judge-test" { & $Python benchmarks\judge.py }
     "bench"      { & $Python benchmarks\run_locomo.py @Rest }
     "merge"      { & $Python benchmarks\merge_results.py @Rest }
