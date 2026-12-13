@@ -54,6 +54,13 @@ export ENGRAM_LOG_FORMAT="plain"
 if [ "${ENGRAM_HF_ONLINE:-0}" != "1" ]; then
     export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 fi
+# Embedding-model cache: the workspace's own one when it exists (the cluster
+# keeps it in <workspace>/envs/.cache/huggingface, see scripts/cluster/build_env.sh);
+# otherwise Hugging Face's default (~/.cache/huggingface).
+workspace_hf="$(cd "$repo_root/../.." && pwd)/envs/.cache/huggingface"
+if [ -z "${HF_HOME:-}" ] && [ -d "$workspace_hf" ]; then
+    export HF_HOME="$workspace_hf"
+fi
 # Default interpreter: the workspace venv (like local.ps1's Code\.engram_new;
 # the system python3 may be too old, e.g. 3.6 on the UCL cluster).
 workspace_python="$(cd "$repo_root/../.." && pwd)/envs/engram/bin/python"
