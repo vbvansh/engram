@@ -560,7 +560,9 @@ answered right, against 25 gained. Its reasons show the same mistake: "I
 bought it a year ago in Paris" (when Jolene bought her snake) and "It's a
 mix of drama and romance!" (the genre of Joanna's screenplay) were "casual,
 no user-specific information". The pairs it does keep give more facts (4.1
-per pair against 3.0).
+per pair against 3.0). The question run (13 Dec 2026) confirmed the cost: for
+the 90 questions it lost, right answers fell from 65 to 32 (see
+"Storing-model comparison" below).
 
 **Fix (proposed).** Tell the gate that both turns may come from people and
 that any fact in either turn counts; then store all conversations again.
@@ -597,6 +599,39 @@ much per answer. Together the two experiments show where Engram's remaining
 errors are: a weaker answer model loses about 9 points, a stronger one gains
 none — the missing answers are mostly memories that were never found or never
 stored, not answers the model got wrong.
+
+## Storing-model comparison (experiment M3, not a fix)
+
+Engram uses a second model to decide which messages to keep (the gate), to
+pull facts out of them, and to plan each search. In experiment M3 that model
+changed from muse-spark (OpenCode) to gpt-4.1-mini (OpenAI). A different
+storing model needs the conversations stored again, so M3 also has a new
+store. The answer model stayed gpt-4.1-mini.
+
+| Storing + planning model | Official F1 (all 1,986) | J, judge gpt-4o-mini (1,540) | Strict (1,540) | Trick questions (LoCoMo rule) |
+|---|---|---|---|---|
+| muse-spark (current) | **57.8** | **73.0** | **60.3%** | **92.2%** |
+| gpt-4.1-mini (M3, 13 Dec 2026) | 57.4 | 70.9 | 60.1% | 90.6% |
+
+Overall the two are level: every overall difference could be luck (J −2.1,
+p=0.10). Two things are real:
+
+- **The gate threw away more answers.** gpt-4.1-mini skipped 35% of message
+  pairs (muse-spark 27%). For the 90 questions whose answer turns only
+  gpt-4.1-mini skipped, Engram's right answers fell from 65 to 32; for the 25
+  whose answer turns only gpt-4.1-mini kept, they rose from 6 to 21. A
+  skipped answer turn costs about half of those answers — the strongest
+  evidence so far for fixing the gate (problem 11).
+- **Dates got worse** (J for date questions 79.1 → 71.3, not luck). gpt-4.1-mini
+  turns "last week" into an exact calendar date when it stores a fact (26.5%
+  of its facts carry an exact start date, against 6.7% for muse-spark). The
+  answer then says "week starting Monday, 29 May 2023" where LoCoMo expects
+  "the week before 9 June 2023", and some of the computed dates are wrong.
+
+gpt-4.1-mini does pull more facts out of each message it keeps (4.1 against
+3.0) and plans faster (median question 9 s against 16 s), but storing and
+planning would then be paid per call instead of covered by the OpenCode
+subscription. muse-spark stays the storing model.
 
 ---
 
