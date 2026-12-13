@@ -1,9 +1,9 @@
 """Load a .env file into os.environ.
 
-PowerShell has no `source .env`, so every fresh terminal starts without the
-keys and the harness dies with "set ENGRAM_ADMIN_KEY". Rather than making the
-operator hand-load the file each time, the entry points call `load_env_file()`
-on startup.
+PowerShell has no `source .env` (and a fresh bash terminal has not sourced it
+either), so every fresh terminal starts without the keys and the harness dies
+with "set ENGRAM_ADMIN_KEY". Rather than making the operator hand-load the
+file each time, the entry points call `load_env_file()` on startup.
 
 Real environment variables always win — this only fills in what is missing, so
 an explicitly exported value (or a CI secret) is never clobbered.

@@ -12,7 +12,8 @@ accuracy, overall accuracy and abstention accuracy.
 Writes hypotheses.jsonl.eval-results-gpt-4o next to the run, in the official
 format (each hypothesis line plus autoeval_label {model, label}), so the
 official print_qa_metrics.py can read it too. Verdicts are cached there: a
-re-run only grades new or failed answers. Needs OPENAI_API_KEY (Code\\.env).
+re-run only grades new or failed answers. Needs OPENAI_API_KEY (.env.local or the
+workspace .env: Code\\.env on Windows, Code_Engram/.env on Linux).
 """
 
 from __future__ import annotations

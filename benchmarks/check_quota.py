@@ -101,8 +101,8 @@ def engram_openai_models(config_path: str | Path | None = None) -> dict[str, lis
     """{model: [roles]} for every Engram model the config sends to api.openai.com.
 
     Reads the config file itself (ENGRAM_CONFIG_PATH, which scripts/local.ps1
-    pins to config.local.yaml): the running API reports model names but not
-    where they are hosted.
+    and scripts/local.sh pin to config.local.yaml): the running API reports
+    model names but not where they are hosted.
     """
     path = Path(config_path or os.environ.get("ENGRAM_CONFIG_PATH") or "config.local.yaml")
     try:
@@ -121,8 +121,8 @@ def engram_openai_models(config_path: str | Path | None = None) -> dict[str, lis
 
 
 def openai_key() -> str | None:
-    """The key the harness and Engram use: the environment (local.ps1 loads
-    .env.local into it), else the first env file holding it (as find_env_value)."""
+    """The key the harness and Engram use: the environment (local.ps1 / local.sh
+    load .env.local into it), else the first env file holding it (as find_env_value)."""
     files = openai_key_files()
     return os.environ.get("OPENAI_API_KEY") or (files[0][2] if files else None)
 
@@ -213,8 +213,8 @@ def report_openai() -> list[str]:
         for path, last4, _ in files:
             print(f"  key in {path}: ...{last4}")
         if len({k for _, _, k in files}) > 1:
-            print("  WARNING: these files hold DIFFERENT keys. local.ps1 commands use "
-                  ".env.local; put the same key in every file.")
+            print("  WARNING: these files hold DIFFERENT keys. local.ps1 / local.sh "
+                  "commands use .env.local; put the same key in every file.")
     used = os.environ.get("OPENAI_API_KEY")
     if used:
         print(f"  key in use (environment, loaded from .env.local): ...{used[-4:]}")

@@ -1,4 +1,5 @@
 # Local development helper for the PostgreSQL-canonical architecture (Windows).
+# Linux / macOS: scripts/local.sh takes the same commands (./scripts/local.sh <command>).
 #
 # PowerShell has no `source .env`, so every command loads .env.local into this
 # process, pins ENGRAM_CONFIG_PATH to config.local.yaml, and runs one step.

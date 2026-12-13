@@ -16,7 +16,8 @@ Two fresh tenants each store one made-up fact; then three layers are checked:
 
 Costs ~10 model calls; needs the API, worker and dispatcher running.
 
-    .\\scripts\\local.ps1 isolation
+    .\\scripts\\local.ps1 isolation      (Windows)
+    ./scripts/local.sh isolation        (Linux/macOS)
 """
 
 from __future__ import annotations

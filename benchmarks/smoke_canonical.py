@@ -5,7 +5,9 @@ Sends a few real LoCoMo turns through the same path the benchmark uses
 what was stored, then asks a few questions. It checks that the pipeline works;
 it does not measure accuracy (no judge; roughly 10 model calls).
 
-Run from the repo root (loads .env.local):  .\\scripts\\local.ps1 smoke
+Run from the repo root (loads .env.local):
+    Windows:      .\\scripts\\local.ps1 smoke
+    Linux/macOS:  ./scripts/local.sh smoke
 """
 
 from __future__ import annotations

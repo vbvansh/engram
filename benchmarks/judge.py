@@ -322,7 +322,8 @@ def official_judge(model: str) -> OpenCodeJudge:
 
     key = find_env_value("OPENAI_API_KEY")
     if not key:
-        raise RuntimeError("OPENAI_API_KEY is required for the official judge (Code\\.env)")
+        raise RuntimeError("OPENAI_API_KEY is required for the official judge "
+                           "(in .env.local or the workspace .env: Code\\.env on Windows, Code_Engram/.env on Linux)")
     return OpenCodeJudge(api_key=key, base_url=OPENAI_BASE, model=model, mem0_system_prompt=False)
 
 

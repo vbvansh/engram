@@ -15,8 +15,10 @@
 #   ./scripts/local.sh lme-score <dir>   # official LongMemEval grading (gpt-4o)
 #
 # Overrides: ENGRAM_LOCAL_ENV_FILE (default .env.local), ENGRAM_LOCAL_PYTHON
-# (default: python3), ENGRAM_HF_ONLINE=1 (allow Hugging Face downloads; needed
-# until the embedding model is in the local cache).
+# (default: the workspace venv <workspace>/envs/engram/bin/python, where
+# <workspace> is two folders above this repo, e.g. Code/ or Code_Engram/;
+# python3 when that venv does not exist), ENGRAM_HF_ONLINE=1 (allow Hugging
+# Face downloads; needed until the embedding model is in the local cache).
 set -euo pipefail
 
 cmd="${1:-}"
@@ -28,13 +30,22 @@ cd "$repo_root"
 env_file="${ENGRAM_LOCAL_ENV_FILE:-$repo_root/.env.local}"
 [ -f "$env_file" ] || { echo "env file not found: $env_file" >&2; exit 1; }
 
-# Load KEY=value lines literally (no shell expansion of $ or quotes in values).
+# Trim leading and trailing whitespace (spaces, tabs, a Windows \r).
+trim() {
+    local s="$1"
+    s="${s#"${s%%[![:space:]]*}"}"
+    s="${s%"${s##*[![:space:]]}"}"
+    printf '%s' "$s"
+}
+
+# Load KEY=value lines literally (no shell expansion of $ or quotes in values),
+# trimmed like local.ps1 does.
 while IFS= read -r line || [ -n "$line" ]; do
-    line="${line%$'\r'}"
+    line="$(trim "$line")"
     case "$line" in ''|'#'*) continue ;; esac
     [[ "$line" == *=* ]] || continue
-    key="${line%%=*}"; value="${line#*=}"
-    key="$(echo "$key" | xargs)"
+    key="$(trim "${line%%=*}")"; value="$(trim "${line#*=}")"
+    [ -n "$key" ] || continue
     export "$key=$value"
 done < "$env_file"
 
@@ -43,7 +54,16 @@ export ENGRAM_LOG_FORMAT="plain"
 if [ "${ENGRAM_HF_ONLINE:-0}" != "1" ]; then
     export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 fi
-python="${ENGRAM_LOCAL_PYTHON:-python3}"
+# Default interpreter: the workspace venv (like local.ps1's Code\.engram_new;
+# the system python3 may be too old, e.g. 3.6 on the UCL cluster).
+workspace_python="$(cd "$repo_root/../.." && pwd)/envs/engram/bin/python"
+if [ -n "${ENGRAM_LOCAL_PYTHON:-}" ]; then
+    python="$ENGRAM_LOCAL_PYTHON"
+elif [ -x "$workspace_python" ]; then
+    python="$workspace_python"
+else
+    python="python3"
+fi
 compose=(docker compose --env-file "$env_file" -f docker-compose.local.yml)
 
 case "$cmd" in
