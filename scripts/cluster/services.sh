@@ -31,7 +31,8 @@
 #          ENGRAM_REDIS_PORT 6380, ENGRAM_TEMPORAL_PORT 7233 (defaults = the laptop's,
 #          which config.local.yaml expects). Temporal's other ports follow its
 #          frontend port P as in its defaults: P+1 history, P+2 matching,
-#          P+6 worker, P+10 HTTP; membership P-300, P-299, P-298, P-294.
+#          P+6 worker, P+10 HTTP; membership M, M+1, M+2, M+6 with
+#          M = ENGRAM_TEMPORAL_MEMBERSHIP_PORT (default P-300, Temporal's own default).
 set -euo pipefail
 
 cmd="${1:-}"
@@ -45,6 +46,7 @@ bolt_port="${ENGRAM_NEO4J_BOLT_PORT:-7688}"
 neo4j_http_port="${ENGRAM_NEO4J_HTTP_PORT:-7475}"
 redis_port="${ENGRAM_REDIS_PORT:-6380}"
 temporal_port="${ENGRAM_TEMPORAL_PORT:-7233}"
+temporal_member_port="${ENGRAM_TEMPORAL_MEMBERSHIP_PORT:-$((temporal_port - 300))}"
 run="$stack/run"
 logs="$stack/logs"
 
@@ -149,7 +151,7 @@ start_redis() {
 start_temporal() {
     # Temporal keeps its state in PostgreSQL, so PostgreSQL must be up first.
     wait_port postgres "$pg_port" 180
-    local pw p="$temporal_port"
+    local pw p="$temporal_port" m="$temporal_member_port"
     pw="$(secret ENGRAM_DB_PASSWORD)"
     # 1. Temporal's tables (as the temporal-schema service of docker-compose.local.yml;
     #    setup fails harmlessly when the schema exists, update brings it to the image's version).
@@ -179,8 +181,8 @@ start_temporal() {
     SINGULARITYENV_FRONTEND_GRPC_PORT="$p" SINGULARITYENV_HISTORY_GRPC_PORT="$((p + 1))" \
     SINGULARITYENV_MATCHING_GRPC_PORT="$((p + 2))" SINGULARITYENV_WORKER_GRPC_PORT="$((p + 6))" \
     SINGULARITYENV_FRONTEND_HTTP_PORT="$((p + 10))" \
-    SINGULARITYENV_FRONTEND_MEMBERSHIP_PORT="$((p - 300))" SINGULARITYENV_HISTORY_MEMBERSHIP_PORT="$((p - 299))" \
-    SINGULARITYENV_MATCHING_MEMBERSHIP_PORT="$((p - 298))" SINGULARITYENV_WORKER_MEMBERSHIP_PORT="$((p - 294))" \
+    SINGULARITYENV_FRONTEND_MEMBERSHIP_PORT="$m" SINGULARITYENV_HISTORY_MEMBERSHIP_PORT="$((m + 1))" \
+    SINGULARITYENV_MATCHING_MEMBERSHIP_PORT="$((m + 2))" SINGULARITYENV_WORKER_MEMBERSHIP_PORT="$((m + 6))" \
     SINGULARITYENV_LANG=C.UTF-8 \
     singularity exec --cleanenv -B "$repo_root/deploy/temporal/dynamicconfig:/temporal-dynamicconfig:ro" \
         "$images/temporal-server.sif" temporal-server start \

@@ -10,6 +10,7 @@
 #   ./scripts/local.sh smoke | isolation | quota | judge-test
 #   ./scripts/local.sh bench <args>      # run_locomo.py
 #   ./scripts/local.sh score <dir> ...   # score_locomo.py
+#   ./scripts/local.sh redo <dirs> --out <file>   # questions still to re-ask (redo_list.py)
 #   ./scripts/local.sh compare <a> <b>   # compare_runs.py
 #   ./scripts/local.sh lme <args>        # run_longmemeval.py
 #   ./scripts/local.sh lme-score <dir>   # official LongMemEval grading (gpt-4o)
@@ -19,6 +20,11 @@
 # <workspace> is two folders above this repo, e.g. Code/ or Code_Engram/;
 # python3 when that venv does not exist), ENGRAM_HF_ONLINE=1 (allow Hugging
 # Face downloads; needed until the embedding model is in the local cache).
+# Per-job addresses (used by scripts/cluster/engram_job.sh so that several jobs
+# can share one machine; unset = the laptop's fixed addresses):
+#   ENGRAM_LOCAL_CONFIG    config file instead of config.local.yaml
+#   ENGRAM_LOCAL_PG_PORT   PostgreSQL port written into ENGRAM_DATABASE_URL
+#   ENGRAM_LOCAL_API_PORT  port of the Engram API (api command and ENGRAM_BASE_URL)
 set -euo pipefail
 
 cmd="${1:-}"
@@ -49,7 +55,14 @@ while IFS= read -r line || [ -n "$line" ]; do
     export "$key=$value"
 done < "$env_file"
 
-export ENGRAM_CONFIG_PATH="$repo_root/config.local.yaml"
+export ENGRAM_CONFIG_PATH="${ENGRAM_LOCAL_CONFIG:-$repo_root/config.local.yaml}"
+if [ -n "${ENGRAM_LOCAL_PG_PORT:-}" ] && [ -n "${ENGRAM_DATABASE_URL:-}" ]; then
+    ENGRAM_DATABASE_URL="$(printf '%s' "$ENGRAM_DATABASE_URL" \
+        | sed -E "s#@(127\.0\.0\.1|localhost):[0-9]+/#@127.0.0.1:${ENGRAM_LOCAL_PG_PORT}/#")"
+    export ENGRAM_DATABASE_URL
+fi
+api_port="${ENGRAM_LOCAL_API_PORT:-8001}"
+[ -n "${ENGRAM_LOCAL_API_PORT:-}" ] && export ENGRAM_BASE_URL="http://127.0.0.1:$api_port"
 export ENGRAM_LOG_FORMAT="plain"
 if [ "${ENGRAM_HF_ONLINE:-0}" != "1" ]; then
     export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
@@ -80,7 +93,7 @@ case "$cmd" in
     migrate)    exec "$python" -m engram.cli migrate ;;
     init)       exec "$python" -m engram.cli init ;;
     health)     exec "$python" -m engram.cli health ;;
-    api)        exec "$python" -m uvicorn engram.api.app:app --host 127.0.0.1 --port 8001 ;;
+    api)        exec "$python" -m uvicorn engram.api.app:app --host 127.0.0.1 --port "$api_port" ;;
     worker)     exec "$python" -m engram.temporal.worker --queue all ;;
     dispatcher) exec "$python" -m engram.temporal.dispatcher ;;
     smoke)      exec "$python" benchmarks/smoke_canonical.py ;;
@@ -89,6 +102,7 @@ case "$cmd" in
     judge-test) exec "$python" benchmarks/judge.py ;;
     bench)      exec "$python" benchmarks/run_locomo.py "$@" ;;
     merge)      exec "$python" benchmarks/merge_results.py "$@" ;;
+    redo)       exec "$python" benchmarks/redo_list.py "$@" ;;
     score)      exec "$python" benchmarks/score_locomo.py "$@" ;;
     compare)    exec "$python" benchmarks/compare_runs.py "$@" ;;
     lme)        exec "$python" benchmarks/run_longmemeval.py "$@" ;;
