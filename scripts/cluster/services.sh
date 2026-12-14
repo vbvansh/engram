@@ -7,12 +7,14 @@
 #   scripts/cluster/services.sh sql "show server_encoding"   # one SQL statement as postgres
 #
 # Same images and settings as docker-compose.local.yml (images from
-# pull_images.sh), with two differences:
-#   - Temporal runs as the Temporal CLI's single-process server
-#     ("temporal server start-dev", from the admin-tools image) with its own
-#     SQLite file, instead of temporalio/server on PostgreSQL. Temporal only
-#     schedules Engram's work; Engram's data never lives in it.
-#   - Neo4j starts without the APOC plugin (Engram's code does not use APOC).
+# pull_images.sh): Temporal server 1.30.4 keeps its state in this stack's
+# PostgreSQL (databases temporal + temporal_visibility, schema set up by the
+# admin-tools image, namespace engram-local), exactly as on the laptop.
+# Differences: no Temporal web UI; Neo4j without the APOC plugin (Engram's
+# code does not use APOC) and without Neo4j's anonymous usage report.
+# (The Temporal CLI's single-process server was tried first, 2026-12-13: its
+# SQLite file on the /SAN network drive failed under load - "interrupted (9)",
+# "context deadline exceeded" - and storing stalled.)
 # Services run as the current user on this node and listen on 127.0.0.1 only.
 # Each container gets its image's own UTF-8 locale: Singularity would otherwise
 # pass the job's locale (often C), and PostgreSQL would then create its
@@ -26,8 +28,10 @@
 #                          ENGRAM_DB_PASSWORD, NEO4J_ADMIN_PASSWORD
 #   ENGRAM_IMAGES_DIR      .sif images (default <workspace>/envs/images)
 #   ports: ENGRAM_PG_PORT 5433, ENGRAM_NEO4J_BOLT_PORT 7688, ENGRAM_NEO4J_HTTP_PORT 7475,
-#          ENGRAM_REDIS_PORT 6380, ENGRAM_TEMPORAL_PORT 7233, ENGRAM_TEMPORAL_UI_PORT 8080
-#          (defaults = the laptop's, which config.local.yaml expects)
+#          ENGRAM_REDIS_PORT 6380, ENGRAM_TEMPORAL_PORT 7233 (defaults = the laptop's,
+#          which config.local.yaml expects). Temporal's other ports follow its
+#          frontend port P as in its defaults: P+1 history, P+2 matching,
+#          P+6 worker, P+10 HTTP; membership P-300, P-299, P-298, P-294.
 set -euo pipefail
 
 cmd="${1:-}"
@@ -41,7 +45,6 @@ bolt_port="${ENGRAM_NEO4J_BOLT_PORT:-7688}"
 neo4j_http_port="${ENGRAM_NEO4J_HTTP_PORT:-7475}"
 redis_port="${ENGRAM_REDIS_PORT:-6380}"
 temporal_port="${ENGRAM_TEMPORAL_PORT:-7233}"
-temporal_ui_port="${ENGRAM_TEMPORAL_UI_PORT:-8080}"
 run="$stack/run"
 logs="$stack/logs"
 
@@ -114,6 +117,7 @@ server.default_listen_address=127.0.0.1
 server.bolt.listen_address=127.0.0.1:$bolt_port
 server.http.listen_address=127.0.0.1:$neo4j_http_port
 server.https.enabled=false
+dbms.usage_report.enabled=false
 server.memory.heap.initial_size=512m
 server.memory.heap.max_size=1G
 server.memory.pagecache.size=512m
@@ -143,21 +147,69 @@ start_redis() {
 }
 
 start_temporal() {
-    mkdir -p "$stack/temporal"
+    # Temporal keeps its state in PostgreSQL, so PostgreSQL must be up first.
+    wait_port postgres "$pg_port" 180
+    local pw p="$temporal_port"
+    pw="$(secret ENGRAM_DB_PASSWORD)"
+    # 1. Temporal's tables (as the temporal-schema service of docker-compose.local.yml;
+    #    setup fails harmlessly when the schema exists, update brings it to the image's version).
+    echo "== $(date '+%F %T') temporal schema" >> "$logs/temporal.log"
+    SINGULARITYENV_SQL_PASSWORD="$pw" SINGULARITYENV_LANG=C.UTF-8 \
+    singularity exec --cleanenv "$images/temporal-admin.sif" sh -c '
+        set -e
+        for db in temporal temporal_visibility; do
+            sub=temporal; [ "$db" = temporal_visibility ] && sub=visibility
+            dir=/etc/temporal/schema/postgresql/v12/$sub/versioned
+            temporal-sql-tool --plugin postgres12 --endpoint 127.0.0.1 --port "$0" --user temporal_app \
+                --database "$db" setup-schema --version 0.0 || true
+            temporal-sql-tool --plugin postgres12 --endpoint 127.0.0.1 --port "$0" --user temporal_app \
+                --database "$db" update-schema -d "$dir"
+        done' "$pg_port" >> "$logs/temporal.log" 2>&1 \
+        || { echo "  temporal schema setup failed; log: $logs/temporal.log" >&2; tail -n 20 "$logs/temporal.log" >&2; return 1; }
+    # 2. The server (as the temporal service of docker-compose.local.yml).
+    echo "== $(date '+%F %T') temporal server" >> "$logs/temporal.log"
+    SINGULARITYENV_DB=postgres12 SINGULARITYENV_DB_PORT="$pg_port" SINGULARITYENV_DBNAME=temporal \
+    SINGULARITYENV_POSTGRES_SEEDS=127.0.0.1 SINGULARITYENV_POSTGRES_USER=temporal_app \
+    SINGULARITYENV_POSTGRES_PWD="$pw" \
+    SINGULARITYENV_VISIBILITY_DBNAME=temporal_visibility SINGULARITYENV_VISIBILITY_DB_PORT="$pg_port" \
+    SINGULARITYENV_VISIBILITY_POSTGRES_SEEDS=127.0.0.1 SINGULARITYENV_VISIBILITY_POSTGRES_USER=temporal_app \
+    SINGULARITYENV_VISIBILITY_POSTGRES_PWD="$pw" \
+    SINGULARITYENV_BIND_ON_IP=127.0.0.1 \
+    SINGULARITYENV_DYNAMIC_CONFIG_FILE_PATH=/temporal-dynamicconfig/docker.yaml \
+    SINGULARITYENV_FRONTEND_GRPC_PORT="$p" SINGULARITYENV_HISTORY_GRPC_PORT="$((p + 1))" \
+    SINGULARITYENV_MATCHING_GRPC_PORT="$((p + 2))" SINGULARITYENV_WORKER_GRPC_PORT="$((p + 6))" \
+    SINGULARITYENV_FRONTEND_HTTP_PORT="$((p + 10))" \
+    SINGULARITYENV_FRONTEND_MEMBERSHIP_PORT="$((p - 300))" SINGULARITYENV_HISTORY_MEMBERSHIP_PORT="$((p - 299))" \
+    SINGULARITYENV_MATCHING_MEMBERSHIP_PORT="$((p - 298))" SINGULARITYENV_WORKER_MEMBERSHIP_PORT="$((p - 294))" \
     SINGULARITYENV_LANG=C.UTF-8 \
-    singularity exec --cleanenv -B "$stack/temporal:/temporal-data" "$images/temporal-admin.sif" \
-        temporal server start-dev --ip 127.0.0.1 --port "$temporal_port" \
-        --ui-port "$temporal_ui_port" --db-filename /temporal-data/temporal.db \
-        --namespace engram-local \
+    singularity exec --cleanenv -B "$repo_root/deploy/temporal/dynamicconfig:/temporal-dynamicconfig:ro" \
+        "$images/temporal-server.sif" temporal-server start \
         >> "$logs/temporal.log" 2>&1 &
     echo $! > "$run/temporal.pid"
 }
 
+# The namespace Engram uses (as the temporal-namespace service of docker-compose.local.yml).
+ensure_namespace() {
+    local i
+    for ((i = 0; i < 24; i++)); do
+        if SINGULARITYENV_TEMPORAL_ADDRESS="127.0.0.1:$temporal_port" SINGULARITYENV_LANG=C.UTF-8 \
+            singularity exec --cleanenv "$images/temporal-admin.sif" sh -c \
+            'temporal operator namespace describe --namespace engram-local > /dev/null 2>&1 ||
+             temporal operator namespace create --namespace engram-local --retention 14d' \
+            >> "$logs/temporal.log" 2>&1; then
+            echo "  temporal namespace engram-local ready"
+            return 0
+        fi
+        sleep 5
+    done
+    echo "  temporal namespace engram-local could not be created; log: $logs/temporal.log" >&2
+    return 1
+}
+
 do_start() {
     mkdir -p "$run" "$logs"
-    for f in postgres neo4j redis temporal; do
-        [ -s "$images/$( [ $f = temporal ] && echo temporal-admin || echo $f ).sif" ] \
-            || { echo "missing image for $f in $images (run pull_images.sh)" >&2; exit 1; }
+    for f in postgres neo4j redis temporal-server temporal-admin; do
+        [ -s "$images/$f.sif" ] || { echo "missing image $f.sif in $images (run pull_images.sh)" >&2; exit 1; }
     done
     echo "== starting services on $(hostname) (stack $stack)"
     local name port
@@ -173,7 +225,8 @@ do_start() {
     wait_port postgres "$pg_port" 120
     wait_port neo4j "$bolt_port" 180
     wait_port redis "$redis_port" 60
-    wait_port temporal "$temporal_port" 120
+    wait_port temporal "$temporal_port" 180
+    ensure_namespace
     echo "== all services ready"
 }
 
@@ -199,8 +252,8 @@ do_status() {
 
 do_stop() {
     local name pid i
-    # Engram's own processes should be stopped first; Temporal last so workflows can finish.
-    for name in redis neo4j postgres temporal; do
+    # Engram's own processes are stopped before this; Temporal before PostgreSQL (its storage).
+    for name in temporal redis neo4j postgres; do
         alive "$name" || { rm -f "$run/$name.pid"; continue; }
         pid="$(cat "$run/$name.pid")"
         # PostgreSQL: SIGINT = fast shutdown (SIGTERM would wait for every client to leave).
