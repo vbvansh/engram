@@ -8,7 +8,12 @@
 # files, today's scripts/local.sh and scripts/cluster/ (so jobs start the same way)
 # and a link .env.local -> the main repo's .env.local (no copy of the secrets).
 # Jobs then run from it: cd <worktree>; qsub -wd "$PWD" ... scripts/cluster/engram_job.sh ...
-# Engram's code, config.local.yaml and benchmark scripts are the old commit's.
+# Engram's code, config.local.yaml and benchmark scripts are the old commit's, with
+# one patch to the benchmark script's waiting rule (so runs record git_dirty=True):
+# its stall limit 600 s -> 1800 s, as in today's harness since c8e67a3. Storing a
+# big conversation first gates every message, so nothing is written for ~10 min and
+# the old 600 s limit gave up on 6 of 9 base1cl conversations (job 8040197, 2026-12-15).
+# The patch changes only how long the script waits, not how Engram stores or answers.
 # Light work (git + copies): fine on the login node. Re-running refreshes the copied scripts.
 set -euo pipefail
 
@@ -30,6 +35,15 @@ mkdir -p "$wt/scripts/cluster"
 cp "$repo_root"/scripts/cluster/*.sh "$wt/scripts/cluster/"
 chmod +x "$wt"/scripts/cluster/*.sh
 ln -sfn "$repo_root/.env.local" "$wt/.env.local"
+
+# Harness waiting-rule patch (see the header).
+client="$wt/benchmarks/engram_client.py"
+if grep -q "stall_timeout_s: float = 600.0" "$client"; then
+    sed -i 's/stall_timeout_s: float = 600\.0/stall_timeout_s: float = 1800.0/' "$client"
+fi
+grep -q "stall_timeout_s: float = 1800.0" "$client" \
+    || { echo "could not set the stall limit in $client" >&2; exit 1; }
+echo "patched: benchmarks/engram_client.py stall limit 1800 s ($(git -C "$wt" diff --stat | tail -1))"
 
 echo "worktree $wt at $short ($(git -C "$wt" log -1 --format='%ad %s' --date=short | cut -c1-80))"
 echo "untracked additions: $(git -C "$wt" status --porcelain | wc -l) (local.sh, scripts/cluster/, .env.local link)"
