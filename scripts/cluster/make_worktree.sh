@@ -5,7 +5,8 @@
 # Used to re-create stores with the code that made them on the laptop (base1 =
 # bc91670, dates1 = 213d2f7). The worktree is a read-only checkout of that commit
 # (git worktree: no change to git config, branches or remotes) plus, as untracked
-# files, today's scripts/local.sh and scripts/cluster/ (so jobs start the same way)
+# files, today's scripts/local.sh (replacing the commit's own, if it has one) and
+# scripts/cluster/ (so jobs start the same way)
 # and a link .env.local -> the main repo's .env.local (no copy of the secrets).
 # Jobs then run from it: cd <worktree>; qsub -wd "$PWD" ... scripts/cluster/engram_job.sh ...
 # Engram's code, config.local.yaml and benchmark scripts are the old commit's, with
@@ -43,7 +44,11 @@ if grep -q "stall_timeout_s: float = 600.0" "$client"; then
 fi
 grep -q "stall_timeout_s: float = 1800.0" "$client" \
     || { echo "could not set the stall limit in $client" >&2; exit 1; }
-echo "patched: benchmarks/engram_client.py stall limit 1800 s ($(git -C "$wt" diff --stat | tail -1))"
+if git -C "$wt" diff --quiet -- benchmarks/engram_client.py; then
+    echo "benchmarks/engram_client.py: stall limit already 1800 s (unchanged)"
+else
+    echo "patched: benchmarks/engram_client.py stall limit 600 -> 1800 s"
+fi
 
 echo "worktree $wt at $short ($(git -C "$wt" log -1 --format='%ad %s' --date=short | cut -c1-80))"
 echo "untracked additions: $(git -C "$wt" status --porcelain | wc -l) (local.sh, scripts/cluster/, .env.local link)"
