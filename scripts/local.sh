@@ -25,6 +25,7 @@
 #   ENGRAM_LOCAL_CONFIG    config file instead of config.local.yaml
 #   ENGRAM_LOCAL_PG_PORT   PostgreSQL port written into ENGRAM_DATABASE_URL
 #   ENGRAM_LOCAL_API_PORT  port of the Engram API (api command and ENGRAM_BASE_URL)
+#   ENGRAM_LOCAL_PRELOAD_TORCH=1  worker: import PyTorch before its threads start
 set -euo pipefail
 
 cmd="${1:-}"
@@ -75,12 +76,16 @@ if [ -z "${HF_HOME:-}" ] && [ -d "$workspace_hf" ]; then
     export HF_HOME="$workspace_hf"
 fi
 # Default interpreter: the workspace venv (like local.ps1's Code\.engram_new;
-# the system python3 may be too old, e.g. 3.6 on the UCL cluster).
-workspace_python="$(cd "$repo_root/../.." && pwd)/envs/engram/bin/python"
+# the system python3 may be too old, e.g. 3.6 on the UCL cluster), else the same
+# venv packed into one file (envs/engram.sqfs, run by scripts/cluster/envpython).
+workspace_dir="$(cd "$repo_root/../.." && pwd)"
+workspace_python="$workspace_dir/envs/engram/bin/python"
 if [ -n "${ENGRAM_LOCAL_PYTHON:-}" ]; then
     python="$ENGRAM_LOCAL_PYTHON"
 elif [ -x "$workspace_python" ]; then
     python="$workspace_python"
+elif [ -s "$workspace_dir/envs/engram.sqfs" ] && [ -x "$repo_root/scripts/cluster/envpython" ]; then
+    python="$repo_root/scripts/cluster/envpython"
 else
     python="python3"
 fi
@@ -94,7 +99,17 @@ case "$cmd" in
     init)       exec "$python" -m engram.cli init ;;
     health)     exec "$python" -m engram.cli health ;;
     api)        exec "$python" -m uvicorn engram.api.app:app --host 127.0.0.1 --port "$api_port" ;;
-    worker)     exec "$python" -m engram.temporal.worker --queue all ;;
+    worker)
+        if [ "${ENGRAM_LOCAL_PRELOAD_TORCH:-0}" = "1" ]; then
+            # Import PyTorch (via sentence-transformers) in the main thread before the
+            # worker starts its activity threads; several threads importing it at the
+            # same moment can leave it half-loaded ("partially initialized module 'torch'").
+            exec "$python" -c 'import sys, runpy
+from sentence_transformers import SentenceTransformer  # noqa: F401
+sys.argv = ["engram.temporal.worker", "--queue", "all"]
+runpy.run_module("engram.temporal.worker", run_name="__main__", alter_sys=True)'
+        fi
+        exec "$python" -m engram.temporal.worker --queue all ;;
     dispatcher) exec "$python" -m engram.temporal.dispatcher ;;
     smoke)      exec "$python" benchmarks/smoke_canonical.py ;;
     isolation)  exec "$python" benchmarks/diag_isolation.py ;;

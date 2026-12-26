@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Python from the workspace environment packed into ONE file, for the UCL cluster.
+#
+# The environment folder <workspace>/envs/engram is ~54,000 small files, and the /SAN
+# file count is limited. scripts/cluster/pack_env.sh packs it (unchanged) into the
+# single read-only image <workspace>/envs/engram.sqfs. This wrapper runs Python from it:
+# Singularity mounts the image at the folder's own path (so every path inside the
+# environment stays the same) in a small Debian container (envs/images/pybase.sif),
+# with the workspace folder visible at its real path. Environment variables, the
+# current folder, /tmp ($TMPDIR) and the network are those of the caller.
+#   scripts/cluster/envpython -c 'import torch; print(torch.__version__)'
+# local.sh uses it automatically when the folder envs/engram/bin/python does not exist;
+# cluster jobs use it whenever envs/engram.sqfs exists (ENGRAM_JOB_ENV=folder: not).
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+workspace="$(cd "$here/../../../.." && pwd)"   # scripts/cluster -> repo or worktree -> two up
+img="$workspace/envs/engram.sqfs"
+base="$workspace/envs/images/pybase.sif"
+mnt="$workspace/envs/engram"
+[ -s "$img" ] && [ -s "$base" ] || { echo "missing $img or $base: run scripts/cluster/pack_env.sh" >&2; exit 1; }
+# The image is mounted over this folder inside the container (an empty folder is enough).
+[ -d "$mnt" ] || mkdir -p "$mnt"
+# Host library paths (e.g. from 'module load') must not leak into the container.
+unset LD_LIBRARY_PATH LD_PRELOAD
+exec singularity -s exec -B "$workspace" -B "$img:$mnt:image-src=/" "$base" "$mnt/bin/python" "$@"

@@ -28,7 +28,8 @@ done
 # Unit tests, with the PostgreSQL ones on a throwaway database of this stack
 # (they need ENGRAM_TEST_DATABASE_URL; the DSN is built from .env.local, never printed).
 echo "== unit tests"
-py="$(cd "$repo_root/../.." && pwd)/envs/engram/bin/python"
+py="${ENGRAM_LOCAL_PYTHON:-$(cd "$repo_root/../.." && pwd)/envs/engram/bin/python}"
+[ -x "$py" ] || py="$repo_root/scripts/cluster/envpython"   # the one-file environment
 ENGRAM_SQL_DB=postgres "$svc" sql "create database engram_test owner engram_app" > /dev/null
 test_url="$("$py" - "${ENGRAM_LOCAL_ENV_FILE:-$repo_root/.env.local}" <<'PY'
 import sys
