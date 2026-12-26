@@ -12,13 +12,14 @@ api:
   admin_key: ${ENGRAM_ADMIN_KEY}
 
 # Storing + planning model (gate, fact extraction, query planner, overviews).
-# Now: muse-spark, the storing model of every run up to M2, the reference
-# E025, the tag lme-eval-v1, experiment M4 and the cluster re-stores
-# (E025 settings = commit 1515899; set back 2026-12-13).
-# Experiment M3 (store m3 made 2026-12-08; questions 2026-12-13, tracker
-# E032, not kept): model_path "gpt-4.1-mini-2025-04-14", api_base
-# "https://api.openai.com/v1", api_key ${OPENAI_API_KEY}, reasoning_effort
-# null, with frontier_llm gpt-4.1-mini. A different storing model needs a new store.
+# muse-spark-1.3-contributor, the storing model of every run up to E025 (and of
+# M2/M4), was retired by OpenCode on ~2026-12-26 (410 "Use muse-ember-1.1").
+# The new series picks its storing model by a pilot of Chinese models on
+# OpenCode (deepseek-v4.1-flash, glm-5.4, kimi-k3.2-flash, qwen4-max); until the
+# choice is made this entry still names the retired model.
+# Earlier values: M3 (tracker E032, not kept): model_path
+# "gpt-4.1-mini-2025-04-14", api_base "https://api.openai.com/v1", api_key
+# ${OPENAI_API_KEY}, reasoning_effort null. A different storing model needs a new store.
 core_model:
   provider: "openai_responses"
   model_path: "muse-spark-1.3-contributor"
@@ -30,27 +31,21 @@ core_model:
   reasoning_effort: "low"
   timeout_seconds: 60
 
-# Answer step only (planning and storing use core_model). Answer-model
-# experiment 2026-11-27: gpt-4.1-mini, the answer model of the published
-# LoCoMo/LongMemEval comparison tables. Previous value, to switch back:
-#   model_path "muse-spark-1.3-contributor", api_base
-#   "https://opencode.ai/zen/go/v1", api_key ${OPENCODE_GO_API_KEY},
-#   reasoning_effort "low".
-# Answer-model experiments: M1 "gpt-4o-mini-2024-07-18" (tracker E027,
-# clearly weaker); M2 "gpt-5-2025-08-07" with reasoning_effort "low" (tracker
-# E029: same correctness, official F1 +3.1, ~7x the cost).
-# Experiment M4 (2026-12-11, ctx1 store, core_model muse-spark): model_path
-# "gpt-6-luna", api_base "https://opencode.ai/zen/go/v1", api_key
-# ${OPENCODE_GO_API_KEY} (no OpenAI key needed). Now: gpt-4.1-mini, the
-# reference answer model of E025 / lme-eval-v1 (also used by M3).
+# Answer step only (planning and storing use core_model).
+# Now: gpt-6-luna on OpenAI (the new series, from 2026-12-26).
+# Earlier answer models: muse-spark (up to E019); gpt-4.1-mini-2025-04-14 on
+# OpenAI (E021-E025, the reference E025 and M3); M1 "gpt-4o-mini-2024-07-18"
+# (E027, clearly weaker); M2 "gpt-5-2025-08-07" with reasoning_effort "low"
+# (E029); M4 "gpt-6-luna" through OpenCode (api_base
+# "https://opencode.ai/zen/go/v1", api_key ${OPENCODE_GO_API_KEY}; unfinished).
 frontier_llm:
   provider: "openai_responses"
-  model_path: "gpt-4.1-mini-2025-04-14"
+  model_path: "gpt-6-luna"
   api_base: "https://api.openai.com/v1"
   api_key: ${OPENAI_API_KEY}
-  # Kept at 1 like before, so the model is the only change.
+  # Kept at 1 like before.
   temperature: 1
-  # Not a reasoning model: send no reasoning setting.
+  # No reasoning setting (as M4); gpt-6-luna accepts none/low/... but not "minimal".
   reasoning_effort: null
 
 canonical_memory:
