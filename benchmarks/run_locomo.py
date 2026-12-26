@@ -389,6 +389,14 @@ def run(args: argparse.Namespace) -> int:
                     for reason, n in drain.failure_reasons.items():
                         print(f"    FAILED x{n}: {reason}")
                     ingests[conv.sample_id] = {**drain.to_dict(), "pairs_sent": n_pairs}
+                    quality = client.store_quality()
+                    if quality:
+                        stored = drain.events.get("COMPLETE", 0)
+                        claims = quality["claims"]
+                        print(f"  facts: {claims} ({claims / max(stored, 1):.2f} per stored message), "
+                              f"{100 * quality['claims_with_valid_from'] / max(claims, 1):.1f}% with an "
+                              f"exact start date; {quality['memory_nodes']} memories")
+                        ingests[conv.sample_id]["store_quality"] = quality
                 except DrainTimeout as err:
                     print(f"  ! DRAIN FAILED: {err}")
                     if not args.reuse_tenant:

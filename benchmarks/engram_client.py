@@ -337,6 +337,27 @@ class EngramClient:
             {str(s): int(n) for s, n in projections},
         )
 
+    def store_quality(self) -> dict[str, int] | None:
+        """What storing wrote for this tenant: facts (claims), facts with an exact
+        start date (valid_from), and memories. None if the read fails.
+
+        Used to compare storing models: M3's model wrote more facts but many more
+        exact dates, which hurt LoCoMo's relative-date answers.
+        """
+        try:
+            with psycopg.connect(self._dsn(), connect_timeout=10) as conn:
+                claims, dated = conn.execute(
+                    "SELECT count(*), count(valid_from) FROM memory_claims WHERE tenant_id = %s",
+                    (self.tenant_id,),
+                ).fetchone()
+                memories = conn.execute(
+                    "SELECT count(*) FROM memory_nodes WHERE tenant_id = %s", (self.tenant_id,)
+                ).fetchone()[0]
+        except psycopg.Error:
+            return None
+        return {"claims": int(claims), "claims_with_valid_from": int(dated),
+                "memory_nodes": int(memories)}
+
     def failure_reasons(self, limit: int = 5) -> dict[str, int]:
         """Most common error messages of this tenant's FAILED events."""
         try:
