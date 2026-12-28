@@ -9,6 +9,11 @@ both are measured in exactly the same way.
   (a fixed snapshot: the exact code and settings of our current LoCoMo reference).
 - Contact: Vansh (questions, keys, sending results back).
 
+> **Status, 28 December 2026: do not start a run with the tag `lme-eval-v1`.** Its
+> storing/planning model `muse-spark-1.3-contributor` was retired by OpenCode (every
+> call returns `410`), and its answer model `gpt-4.1-mini` shuts down on 14 January
+> 2027. Ask Vansh which version and models to use instead.
+
 ## Rules that keep the comparison fair
 
 1. Use the tag `lme-eval-v1`, unchanged (code **and** `config.local.yaml`).
@@ -156,6 +161,11 @@ and how much quota the full run will take. (On a 7 GB laptop storing took
   unavailable" or "(query-error …)", ask just those again without storing:
   put their question ids in a file and run
   `<run> lme --question-ids failed.txt --tenant-run ours70 --skip-ingest`.
+
+To split the questions over several machines or parallel runs (versions after the tag),
+add `--chunk K --chunk-size 5`: run K takes the K-th group of 5 questions, counted from 0.
+`benchmarks/probes/lme_all500.txt` lists all 500 questions; its first 70 (groups 0-13)
+are the sample above, so a 70-question run can later be extended to all 500.
 
 ## 9. Official grading
 
