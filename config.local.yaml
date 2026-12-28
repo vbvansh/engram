@@ -14,18 +14,17 @@ api:
 # Storing + planning model (gate, fact extraction, query planner, overviews).
 # muse-spark-1.3-contributor, the storing model of every run up to E025 (and of
 # M2/M4), was retired by OpenCode on ~2026-12-26 (410 "Use muse-ember-1.1").
-# The new series picks its storing model by a pilot of Chinese models on
-# OpenCode (deepseek-v4.1-flash, glm-5.4, kimi-k3.2-flash, qwen4-max); until the
-# choice is made this entry still names the retired model.
+# Now: deepseek-v4.1-flash on OpenCode (from 2026-12-28), chosen in a pilot against
+# kimi-k3.2-flash, glm-5.4 and qwen4-max: most facts per unit of the plan's allowance.
 # Earlier values: M3 (tracker E032, not kept): model_path
 # "gpt-4.1-mini-2025-04-14", api_base "https://api.openai.com/v1", api_key
 # ${OPENAI_API_KEY}, reasoning_effort null. A different storing model needs a new store.
 core_model:
   provider: "openai_responses"
-  model_path: "muse-spark-1.3-contributor"
+  model_path: "deepseek-v4.1-flash"
   api_base: "https://opencode.ai/zen/go/v1"
   api_key: ${OPENCODE_GO_API_KEY}
-  # This provider accepts temperature=1 only.
+  # Kept at 1 like before (muse-spark accepted only 1).
   temperature: 1
   max_tokens: 2048
   reasoning_effort: "low"
