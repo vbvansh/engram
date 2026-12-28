@@ -25,6 +25,11 @@ Grade with the official judge afterwards (score_longmemeval.py).
     python benchmarks/run_longmemeval.py --tenant-run other1 \
         --question-ids benchmarks/results/longmemeval-<run>/selected.txt
 
+    # all 500 questions, split over parallel runs (100 slices of 5; the first 14
+    # slices are the fixed 70-question sample)
+    python benchmarks/run_longmemeval.py --tenant-run full1 \
+        --question-ids benchmarks/probes/lme_all500.txt --chunk 0 --chunk-size 5
+
 Re-running the same command resumes: pairs already stored are no-ops, and
 --retry-failed sends messages that failed (e.g. in a provider outage) back
 through Engram's retry API.
@@ -103,6 +108,18 @@ def select_questions(
     return chosen
 
 
+def take_chunk(questions: list[dict], chunk: int | None, size: int) -> list[dict]:
+    """The chunk-th slice (0-based) of `size` questions, to split a list over parallel runs."""
+    if chunk is None:
+        return questions
+    if chunk < 0 or size < 1:
+        raise SystemExit("error: --chunk must be >= 0 and --chunk-size >= 1")
+    part = questions[chunk * size:(chunk + 1) * size]
+    if not part:
+        raise SystemExit(f"error: --chunk {chunk} is past the end of {len(questions)} questions")
+    return part
+
+
 def store_history(client: EngramClient, question: dict) -> tuple[int, int]:
     """Send every session of one question's history. Returns (pairs, truncated turns)."""
     sent = truncated = 0
@@ -154,6 +171,7 @@ def run(args: argparse.Namespace) -> int:
             return 3
     data = json.loads(Path(args.data).read_text(encoding="utf-8"))
     questions = select_questions(data, args.per_type, args.seed, args.question_ids)
+    questions = take_chunk(questions, args.chunk, args.chunk_size)
     run_id = datetime.now().strftime("%m%d%H%M%S")
     out_dir = Path(args.out) / f"longmemeval-{run_id}"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -269,6 +287,9 @@ def main() -> int:
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--question-ids", default=None,
                    help="file with question ids (e.g. an earlier run's selected.txt)")
+    p.add_argument("--chunk", type=int, default=None, metavar="K",
+                   help="run only the K-th slice (0-based) of the selected questions")
+    p.add_argument("--chunk-size", type=int, default=5, help="questions per slice (with --chunk)")
     p.add_argument("--tenant-run", required=True,
                    help="name in the tenant ids (lme-<name>-<question_id>); reuse it to resume")
     p.add_argument("--ingest-only", action="store_true", help="store the histories, ask nothing")
