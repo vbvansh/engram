@@ -39,6 +39,9 @@ DEFAULT_MODEL = "mimo-v2.6-flash"
 OPENAI_BASE = "https://api.openai.com/v1"
 MEM0_OFFICIAL_JUDGE = "gpt-4o-mini-2024-07-18"  # Mem0 paper's J score
 LONGMEMEVAL_OFFICIAL_JUDGE = "gpt-4o-2024-08-06"  # LongMemEval evaluate_qa.py
+# Our own fixed OpenAI judge (from 2026-12-28), which stays available after that date:
+# the same prompts as the official judges, so runs can be compared across it.
+SERIES_JUDGE = "gpt-6.1-terra"
 # The new stack names the OpenCode key OPENCODE_GO_API_KEY; the old one used
 # OPENCODE_API_KEY. Either works — it is the same OpenCode Zen Go key.
 API_KEY_ENVS = ("OPENCODE_GO_API_KEY", "OPENCODE_API_KEY")
@@ -136,6 +139,7 @@ class OpenCodeJudge:
         timeout_s: float = 60.0,
         max_retries: int = 3,
         mem0_system_prompt: bool = True,
+        reasoning_effort: str | None = None,
     ) -> None:
         api_key = api_key or judge_api_key()
         if not api_key:
@@ -145,6 +149,9 @@ class OpenCodeJudge:
         # Our J runs add a short system line; the Mem0 paper's own judge call
         # sends the prompt alone, which official_judge() reproduces.
         self.mem0_system_prompt = mem0_system_prompt
+        # Reasoning models (GPT-6): "none" is what lets them accept temperature 0;
+        # they also take max_completion_tokens instead of max_tokens.
+        self.reasoning_effort = reasoning_effort
         # Providers vary in whether they accept response_format=json_object.
         # Start with it on; _chat drops it permanently after a 4xx rejection.
         self._use_json_mode = True
@@ -184,8 +191,12 @@ class OpenCodeJudge:
                 "model": self.model,
                 "messages": messages,
                 "temperature": 0.0,
-                "max_tokens": max_tokens,
             }
+            if self.reasoning_effort is None:
+                payload["max_tokens"] = max_tokens
+            else:
+                payload["max_completion_tokens"] = max_tokens
+                payload["reasoning_effort"] = self.reasoning_effort
             if json_mode and self._use_json_mode:
                 payload["response_format"] = {"type": "json_object"}
             try:
@@ -317,14 +328,15 @@ class OpenCodeJudge:
 
 
 def official_judge(model: str) -> OpenCodeJudge:
-    """A judge on OpenAI's API with the benchmark papers' own judge model."""
+    """A judge on OpenAI's API: the benchmark papers' own judge model, or SERIES_JUDGE."""
     from envfile import find_env_value
 
     key = find_env_value("OPENAI_API_KEY")
     if not key:
         raise RuntimeError("OPENAI_API_KEY is required for the official judge "
                            "(in .env.local or the workspace .env: Code\\.env on Windows, Code_Engram/.env on Linux)")
-    return OpenCodeJudge(api_key=key, base_url=OPENAI_BASE, model=model, mem0_system_prompt=False)
+    return OpenCodeJudge(api_key=key, base_url=OPENAI_BASE, model=model, mem0_system_prompt=False,
+                         reasoning_effort="none" if model.startswith("gpt-6") else None)
 
 
 def longmemeval_prompt(

@@ -13,7 +13,8 @@ Engram's answers are already in rows.jsonl, so scoring never needs a re-run:
          categories 1-4 only (1,540 questions), as in the Mem0 paper. Needs
          --judge (one model call per question); results are cached in
          scored.jsonl so an interrupted run resumes. --official-judge grades
-         it again with the Mem0 paper's own judge model on OpenAI.
+         it again with the Mem0 paper's own judge model on OpenAI,
+         --series-judge with our fixed OpenAI judge (same prompt).
 
 The official LoCoMo number is F1 over all 1,986 questions, adversarial
 included; it is printed first. It is meaningful for runs asked in LoCoMo's
@@ -50,7 +51,13 @@ from nltk.translate.bleu_score import SmoothingFunction, sentence_bleu
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from envfile import load_env_file  # noqa: E402
-from judge import DEFAULT_MODEL, MEM0_OFFICIAL_JUDGE, OpenCodeJudge, official_judge  # noqa: E402
+from judge import (  # noqa: E402
+    DEFAULT_MODEL,
+    MEM0_OFFICIAL_JUDGE,
+    SERIES_JUDGE,
+    OpenCodeJudge,
+    official_judge,
+)
 from merge_results import load_rows  # noqa: E402
 
 _stemmer = PorterStemmer()
@@ -121,12 +128,14 @@ def summarize(rows: list[dict]) -> dict:
     def block(group: list[dict]) -> dict:
         jj = [r for r in group if r.get("j_mem0") is not None]
         jo = [r for r in group if r.get("j_official") is not None]
+        js = [r for r in group if r.get("j_series") is not None]
         return {
             "n": len(group),
             "J_mem0": round(100 * _mean([float(r["j_mem0"]) for r in jj]), 2) if jj else None,
             "J_official": (
                 round(100 * _mean([float(r["j_official"]) for r in jo]), 2) if jo else None
             ),
+            "J_series": round(100 * _mean([float(r["j_series"]) for r in js]), 2) if js else None,
             "F1": round(100 * _mean([r["f1"] for r in group]), 2),
             "BLEU1": round(100 * _mean([r["bleu1"] for r in group]), 2),
             "strict_judge": round(100 * _mean([float(bool(r["correct"])) for r in group]), 2),
@@ -159,6 +168,7 @@ def summarize(rows: list[dict]) -> dict:
         "j_mem0_judged": len(judged_j),
         "j_mem0_failures": sum(1 for r in std if r.get("j_mem0_failed")),
         "j_official_failures": sum(1 for r in std if r.get("j_official_failed")),
+        "j_series_failures": sum(1 for r in std if r.get("j_series_failed")),
     }
 
 
@@ -178,6 +188,8 @@ def print_summary(s: dict, judge_model: str | None) -> None:
     if std["J_official"] is not None:
         print(f"  J (Mem0 judge prompt, official judge {MEM0_OFFICIAL_JUDGE}): "
               f"{std['J_official']:.2f}")
+    if std["J_series"] is not None:
+        print(f"  J (Mem0 judge prompt, fixed judge {SERIES_JUDGE}): {std['J_series']:.2f}")
     print(f"  F1 (LoCoMo official):  {std['F1']:.2f}")
     print(f"  BLEU-1:                {std['BLEU1']:.2f}")
     print(f"  our strict judge:      {std['strict_judge']:.2f}")
@@ -195,6 +207,9 @@ def print_summary(s: dict, judge_model: str | None) -> None:
     if s["j_official_failures"]:
         print(f"  ! {s['j_official_failures']} official J failure(s) — re-run with "
               "--official-judge to retry them")
+    if s["j_series_failures"]:
+        print(f"  ! {s['j_series_failures']} fixed-judge J failure(s) — re-run with "
+              "--series-judge to retry them")
 
 
 def run_judge_models(runs: list[str]) -> set[str]:
@@ -222,6 +237,8 @@ def main() -> int:
     p.add_argument("--official-judge", action="store_true",
                    help=f"also grade J with the Mem0 paper's own judge ({MEM0_OFFICIAL_JUDGE} "
                         "on OpenAI; needs OPENAI_API_KEY)")
+    p.add_argument("--series-judge", action="store_true",
+                   help=f"also grade J with our fixed judge ({SERIES_JUDGE} on OpenAI)")
     p.add_argument("--workers", type=int, default=6, help="parallel judge calls")
     p.add_argument("--out", default=None,
                    help="output directory (default: the first run directory)")
@@ -249,6 +266,7 @@ def main() -> int:
     # the same judge model; verdicts of another judge model are ignored.
     cache: dict[tuple, dict] = {}
     official_cache: dict[tuple, dict] = {}  # always one model, so any earlier verdict counts
+    series_cache: dict[tuple, dict] = {}  # verdicts of SERIES_JUDGE only
     if scored_path.exists():
         for line in scored_path.read_text(encoding="utf-8").splitlines():
             old = json.loads(line)
@@ -257,6 +275,8 @@ def main() -> int:
                 cache[key] = old
             if "j_official" in old:
                 official_cache[key] = old
+            if old.get("j_series_model") == SERIES_JUDGE:
+                series_cache[key] = old
 
     for r in rows:
         r["f1"] = locomo_f1(r["predicted"], r["gold"], int(r["category"]))
@@ -272,22 +292,32 @@ def main() -> int:
         for name in ("j_official", "j_official_reason", "j_official_failed"):
             if name in official_cache.get(key, {}):
                 r[name] = official_cache[key][name]
+        for name in ("j_series", "j_series_reason", "j_series_failed", "j_series_model"):
+            if name in series_cache.get(key, {}):
+                r[name] = series_cache[key][name]
 
+    openai_judges = []
     if args.official_judge:
-        with official_judge(MEM0_OFFICIAL_JUDGE) as judge:
+        openai_judges.append(("j_official", "official judge", MEM0_OFFICIAL_JUDGE))
+    if args.series_judge:
+        openai_judges.append(("j_series", "fixed judge", SERIES_JUDGE))
+    for field, label, model in openai_judges:
+        with official_judge(model) as judge:
             todo = [r for r in rows if r["category_name"] in STANDARD_CATEGORIES
-                    and (r.get("j_official") is None or r.get("j_official_failed"))]
-            print(f"J (Mem0 prompt, official judge {MEM0_OFFICIAL_JUDGE}): {len(todo)} to judge")
+                    and (r.get(field) is None or r.get(f"{field}_failed"))]
+            print(f"J (Mem0 prompt, {label} {model}): {len(todo)} to judge")
 
-            def run_official(r: dict) -> None:
+            def run_openai(r: dict) -> None:
                 res = judge.judge_mem0(question=r["question"], gold_answer=str(r["gold"]),
                                        predicted_answer=r["predicted"])
-                r["j_official"] = res.correct if res.judged else None
-                r["j_official_reason"] = res.reason
-                r["j_official_failed"] = not res.judged
+                r[field] = res.correct if res.judged else None
+                r[f"{field}_reason"] = res.reason
+                r[f"{field}_failed"] = not res.judged
+                if field == "j_series":
+                    r["j_series_model"] = model
 
             with ThreadPoolExecutor(max_workers=args.workers) as pool:
-                jobs = [pool.submit(run_official, r) for r in todo]
+                jobs = [pool.submit(run_openai, r) for r in todo]
                 for i, f in enumerate(as_completed(jobs), 1):
                     f.result()
                     if i % 100 == 0 or i == len(todo):
@@ -339,6 +369,7 @@ def main() -> int:
     summary["official_judge_model"] = (
         MEM0_OFFICIAL_JUDGE if any("j_official" in r for r in rows) else None
     )
+    summary["series_judge_model"] = SERIES_JUDGE if any("j_series" in r for r in rows) else None
     summary["runs"] = args.runs
     (out_dir / "scores.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print_summary(summary, args.judge_model if args.judge or summary["j_mem0_judged"] else None)
