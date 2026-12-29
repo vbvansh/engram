@@ -303,3 +303,55 @@ def test_postgres_tenant_alias_hierarchy_overview_and_zip_artifact():
     )
     assert overview_task is not None
     assert repository.get_memory(commit.project.id, tenant_id="tenant-b") is None
+
+
+def test_postgres_keyword_search_and_names():
+    repository, _store = _postgres_repository()
+    tenant = "tenant-words"
+    caroline, melanie, group = (
+        repository.create_memory(memory_type="ENTITY", canonical_name=name, tenant_id=tenant)
+        for name in ("Caroline", "Melanie", "LGBTQ support group")
+    )
+    symbol = repository.add_claim(
+        tenant_id=tenant, subject_id=caroline.id, predicate="NECKLACE_SYMBOLIZES",
+        object_value="love, faith and strength", object_type="STRING",
+    )
+    joined = repository.add_claim(
+        tenant_id=tenant, subject_id=caroline.id, predicate="JOINED",
+        object_entity_id=group.id, object_type="ENTITY",
+    )
+    repository.add_claim(
+        tenant_id=tenant, subject_id=melanie.id, predicate="LIKES",
+        object_value="100% wool, isn't it?", object_type="STRING",
+    )
+    episode = repository.create_memory(memory_type="EPISODE", tenant_id=tenant)
+    repository.append_version(
+        episode.id, body="Melanie is running a charity race.", tenant_id=tenant
+    )
+    # The same words in another tenant must never be returned.
+    stranger = repository.create_memory(
+        memory_type="ENTITY", canonical_name="Caroline", tenant_id="tenant-other"
+    )
+    repository.add_claim(
+        tenant_id="tenant-other", subject_id=stranger.id, predicate="NECKLACE_SYMBOLIZES",
+        object_value="love", object_type="STRING",
+    )
+
+    def found(query: str, **options: int) -> list:
+        hits = repository.keyword_search(query, tenant_id=tenant, **options)
+        return [hit["claim_id"] or hit["memory_id"] for hit in hits]
+
+    # The rare word decides; the name alone still finds Caroline's other fact.
+    assert found("What does Caroline's necklace symbolize?") == [symbol.id, joined.id]
+    # The name of a linked entity counts, and "supported" matches "support".
+    assert found("Who supported the group?") == [joined.id]
+    # Episodes are searched too, and "run" shares its stem with "running".
+    assert found("Did she run?") == [episode.id]
+    assert found("What does Caroline's necklace symbolize?", limit=1) == [symbol.id]
+    # Only stop words, nothing, or special characters: no result and no error.
+    assert found("what is the") == [] and found("") == [] and found("50% & | ! ( ' ?") == []
+
+    names = repository.get_canonical_names([caroline.id, group.id, episode.id], tenant_id=tenant)
+    assert names == {caroline.id: "Caroline", group.id: "LGBTQ support group"}
+    assert repository.get_canonical_names([], tenant_id=tenant) == {}
+    assert repository.get_canonical_names([stranger.id], tenant_id=tenant) == {}

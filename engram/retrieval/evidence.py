@@ -387,6 +387,7 @@ def _query_covered(query: str, row: VerifiedEvidence) -> bool:
             row.content,
             row.predicate,
             row.object_value,
+            row.object_entity_name,
             row.object_entity_id,
             row.subject_id,
         )

@@ -184,6 +184,7 @@ class RetrievalCandidate(BaseModel):
     status: str = "ACTIVE"
     retrieval_level: str | None = None
     retrieval_score: float | None = None
+    keyword_score: float | None = None
     claim_confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     valid_from: datetime | None = None
     valid_until: datetime | None = None

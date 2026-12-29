@@ -227,6 +227,15 @@ class RetrievalConfig(BaseModel):
     overview_budget_tokens: int = 6000
     full_doc_budget_tokens: int = 20000
     msc_compression_threshold: float = 0.8
+    # Show found facts with the names of the person/thing they are about
+    # (instead of internal ids), and match the question against those names.
+    fact_names: bool = False
+    # Also search the stored facts and episodes by the question's words
+    # (PostgreSQL full-text search) and merge both result lists.
+    keyword_search: bool = False
+    # Short answers: tell the answer model that a fact about one person is not
+    # evidence about another. Only useful together with fact_names.
+    check_person: bool = False
 
 
 class DecayConfig(BaseModel):

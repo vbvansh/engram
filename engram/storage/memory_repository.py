@@ -3009,6 +3009,91 @@ class MemoryRepository:
         )
         return _claim_from_row(row) if row is not None else None
 
+    def get_canonical_names(
+        self, memory_ids: Sequence[uuid.UUID], *, tenant_id: str | None = None
+    ) -> dict[uuid.UUID, str]:
+        """Names of several memories in one read (memories without a name are left out)."""
+
+        if not memory_ids:
+            return {}
+        tenant = self._tenant(tenant_id)
+        rows = (
+            self._tenant_connection(tenant)
+            .execute(
+                "SELECT id, canonical_name FROM memory_nodes "
+                "WHERE tenant_id = ? AND id = ANY(?) AND canonical_name IS NOT NULL",
+                (tenant, list(memory_ids)),
+            )
+            .fetchall()
+        )
+        return {cast(uuid.UUID, _uuid(row["id"])): str(row["canonical_name"]) for row in rows}
+
+    def keyword_search(
+        self, query: str, *, limit: int = 30, tenant_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Active facts and episodes that share words with the query, best first.
+
+        PostgreSQL's English full-text rules drop stop words and reduce words to
+        their stem ("running" matches "run"). A row scores the sum of the weights
+        of the query words it contains; a word found in few rows weighs more, so
+        a speaker's name that is everywhere counts little. Equal scores: the
+        shorter row first. The word vectors are built per query from one tenant's
+        rows; a tenant with very many memories would need a stored, indexed
+        column instead.
+        """
+
+        tenant = self._tenant(tenant_id)
+        rows = (
+            self._tenant_connection(tenant)
+            .execute(
+                """
+                WITH query_words AS (
+                    SELECT unnest(tsvector_to_array(to_tsvector('english', ?::text))) AS word
+                ), documents AS (
+                    SELECT c.subject_id AS memory_id, c.id AS claim_id,
+                           tsvector_to_array(to_tsvector('english', concat_ws(' ',
+                               s.canonical_name, replace(c.predicate, '_', ' '),
+                               o.canonical_name, c.object_value #>> '{}'))) AS words
+                    FROM memory_claims c
+                    JOIN memory_nodes s ON s.tenant_id = c.tenant_id AND s.id = c.subject_id
+                    LEFT JOIN memory_nodes o
+                        ON o.tenant_id = c.tenant_id AND o.id = c.object_entity_id
+                    WHERE c.tenant_id = ? AND c.status = 'ACTIVE' AND s.status = 'ACTIVE'
+                    UNION ALL
+                    SELECT n.id, NULL::uuid,
+                           tsvector_to_array(to_tsvector('english',
+                               concat_ws(' ', v.abstract, v.body)))
+                    FROM memory_nodes n
+                    JOIN memory_versions v
+                        ON v.tenant_id = n.tenant_id AND v.id = n.current_version_id
+                    WHERE n.tenant_id = ? AND n.status = 'ACTIVE'
+                      AND n.memory_type IN ('EPISODE', 'SESSION_SUMMARY')
+                ), matches AS (
+                    SELECT d.memory_id, d.claim_id, cardinality(d.words) AS size, q.word
+                    FROM documents d JOIN query_words q ON q.word = ANY(d.words)
+                ), weights AS (
+                    SELECT word, ln(1 + (SELECT count(*) FROM documents)::float8 / count(*)) AS weight
+                    FROM matches GROUP BY word
+                )
+                SELECT m.memory_id, m.claim_id, sum(w.weight) AS score
+                FROM matches m JOIN weights w USING (word)
+                GROUP BY m.memory_id, m.claim_id, m.size
+                ORDER BY score DESC, m.size, m.claim_id, m.memory_id
+                LIMIT ?
+                """,
+                (query, tenant, tenant, int(limit)),
+            )
+            .fetchall()
+        )
+        return [
+            {
+                "memory_id": _uuid(row["memory_id"]),
+                "claim_id": _uuid(row["claim_id"]),
+                "score": float(row["score"]),
+            }
+            for row in rows
+        ]
+
     def get_claims_as_of(
         self,
         subject_id: uuid.UUID,

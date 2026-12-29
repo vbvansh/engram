@@ -20,8 +20,13 @@ from engram.retrieval.domain import (
     VerifiedEvidence,
 )
 from engram.retrieval.evidence import CanonicalVerifier, EvidenceGate
-from engram.retrieval.orchestrator import OrchestratorContext, run_query
+from engram.retrieval.orchestrator import (
+    OrchestratorContext,
+    _rank_and_limit_semantic_evidence,
+    run_query,
+)
 from engram.retrieval.planner import AdaptivePlanner
+from engram.storage.memory_repository import MemoryClaim
 from tests.integration.providers import DeterministicCoreProvider, DeterministicEmbeddingService
 
 
@@ -1054,3 +1059,128 @@ def test_short_answer_says_no_information_when_the_model_never_answers() -> None
 
     assert result.answer == "No information available."
     assert len(frontier.calls) == 2  # asked once more, not endlessly
+
+
+CAROLINE, MELANIE, GROUP = (UUID(int=n) for n in (1, 2, 3))
+
+
+class NamedFactsRepository:
+    """Two people with one fact each; search by meaning only finds Melanie."""
+
+    facts = {
+        UUID(int=11): (CAROLINE, "NECKLACE_SYMBOLIZES", None, "love, faith and strength"),
+        UUID(int=12): (MELANIE, "JOINED", GROUP, None),
+    }
+
+    def __init__(self) -> None:
+        self.searches: list[str] = []
+
+    def _claim(self, claim_id: UUID) -> MemoryClaim:
+        subject, predicate, entity, value = self.facts[claim_id]
+        now = datetime(2023, 5, 8, tzinfo=timezone.utc)
+        return MemoryClaim(
+            claim_id, "_default", subject, predicate, entity, value,
+            "ENTITY" if entity else "STRING", "ACTIVE", 0.9, None, None, now, None, None, None,
+            None, None, None, {}, now, now,
+        )
+
+    def get_current_state(self, *, memory_id: UUID, **_kwargs: Any) -> Any:
+        return SimpleNamespace(
+            node=SimpleNamespace(id=memory_id, revision=1, status="ACTIVE"),
+            current_version=None,
+            claims=[self._claim(key) for key, fact in self.facts.items() if fact[0] == memory_id],
+        )
+
+    def get_evidence(self, **_kwargs: Any) -> list[Any]:
+        return []
+
+    def get_canonical_names(self, memory_ids: list[UUID], **_kwargs: Any) -> dict[UUID, str]:
+        names = {CAROLINE: "Caroline", MELANIE: "Melanie", GROUP: "pottery class"}
+        return {key: names[key] for key in memory_ids}
+
+    def keyword_search(self, query: str, **_kwargs: Any) -> list[dict[str, Any]]:
+        self.searches.append(query)
+        return [{"memory_id": CAROLINE, "claim_id": UUID(int=11), "score": 3.0}]
+
+
+class MelanieDiscovery:
+    def vector_search(self, *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
+        return [{"memory_id": str(MELANIE), "tenant_id": "_default", "score": 0.8}]
+
+
+def _ask_named(query: str, **settings: bool) -> tuple[NamedFactsRepository, PromptFrontier, Any]:
+    repository, frontier = NamedFactsRepository(), PromptFrontier()
+    context = _context(repository, frontier, neo=MelanieDiscovery())
+    for name, value in settings.items():
+        setattr(context.cfg.retrieval, name, value)
+    result = run_query(context, session_id=None, query=query, answer_style="short")
+    return repository, frontier, result
+
+
+def test_found_facts_show_names_instead_of_ids() -> None:
+    query = "What has Melanie joined?"
+    _, _, before = _ask_named(query)
+    _, _, after = _ask_named(query, fact_names=True)
+
+    assert [row.subject_name for row in before.verified_evidence] == [None]
+    fact = after.verified_evidence[0]
+    assert (fact.subject_name, fact.object_entity_name) == ("Melanie", "pottery class")
+
+
+def test_a_fact_is_kept_when_only_the_name_of_its_object_matches() -> None:
+    query = "Who enjoys pottery?"
+    _, _, before = _ask_named(query)
+    _, _, after = _ask_named(query, fact_names=True)
+
+    assert before.verified_evidence == []
+    assert [row.object_entity_name for row in after.verified_evidence] == ["pottery class"]
+
+
+def test_keyword_search_adds_a_fact_that_vector_search_missed() -> None:
+    query = "What does the necklace symbolize?"
+    repository, _, before = _ask_named(query)
+    assert repository.searches == [] and before.verified_evidence == []
+
+    repository, _, after = _ask_named(query, keyword_search=True, fact_names=True)
+    assert repository.searches == [query]
+    fact = after.verified_evidence[0]
+    assert (fact.subject_name, fact.object_value) == ("Caroline", "love, faith and strength")
+    assert after.retrieval_metadata.candidates_discovered == 2
+
+
+def test_a_failing_keyword_search_leaves_the_vector_results() -> None:
+    class Broken(NamedFactsRepository):
+        def keyword_search(self, query: str, **_kwargs: Any) -> list[dict[str, Any]]:
+            raise ConnectionError("full-text search failed")
+
+    context = _context(Broken(), PromptFrontier(), neo=MelanieDiscovery())
+    context.cfg.retrieval.keyword_search = True
+    result = run_query(context, session_id=None, query="What has Melanie joined?")
+    assert [row.predicate for row in result.verified_evidence] == ["JOINED"]
+
+
+def test_merged_ranking_keeps_the_top_of_both_lists() -> None:
+    def row(name: str, meaning: float | None, words: float | None) -> VerifiedEvidence:
+        return VerifiedEvidence(memory_id=name, text=name, retrieval_score=meaning,
+                                keyword_score=words)
+
+    plan = RetrievalPlan(query="x", max_candidates=3, intent="semantic", primary_route="L2")
+    rows = [row("m1", 0.9, None), row("m2", 0.8, None), row("both", 0.7, 2.0),
+            row("w1", None, 3.0), row("w3", None, 1.0)]
+
+    kept = [item.memory_id for item in _rank_and_limit_semantic_evidence(rows, plan)]
+    assert kept[0] == "both" and set(kept[1:]) == {"m1", "w1"}
+    # Without keyword results the order by meaning is untouched.
+    only_vectors = _rank_and_limit_semantic_evidence(rows[:2], plan)
+    assert [item.memory_id for item in only_vectors] == ["m1", "m2"]
+
+
+def test_the_person_rule_is_only_sent_when_switched_on() -> None:
+    query = "What has Melanie joined?"
+    _, off, _ = _ask_named(query, fact_names=True)
+    _, on, _ = _ask_named(query, fact_names=True, check_person=True)
+
+    assert "not evidence about another person" not in off.prompts[0][0]
+    assert on.prompts[0][0].startswith("Check whom each fact is about")
+    # A principle, not a hint to pick the "not mentioned" option.
+    assert "not mentioned" not in on.prompts[0][0].casefold()

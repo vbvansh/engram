@@ -403,14 +403,12 @@ def _retrieve_route(
         candidates = [row for row in candidates if row.memory_id or row.claim_id]
         if not candidates:
             return [], discovered_count
-        hydrated = _repository_hydrate(repository, candidates, plan, tenant_id=tenant_id)
-        verified = (ctx.verifier or CanonicalVerifier()).verify(
-            hydrated,
-            plan=plan,
-            tenant_id=tenant_id,
-            require_stable_id=True,
-            discovery=True,
-        )
+        verified = _hydrate_and_verify(ctx, repository, candidates, plan, tenant_id=tenant_id)
+        if ctx.cfg.retrieval.keyword_search:
+            verified, added = _add_keyword_matches(
+                ctx, repository, plan, verified, tenant_id=tenant_id
+            )
+            discovered_count += added
         return verified, discovered_count
 
     raw_rows, used_repository = _repository_retrieve(repository, plan, route, tenant_id=tenant_id)
@@ -434,6 +432,121 @@ def _retrieve_route(
         require_stable_id=True,
     )
     return verified, len(candidates)
+
+
+def _hydrate_and_verify(
+    ctx: OrchestratorContext,
+    repository: MemoryRepository | Any,
+    candidates: Sequence[RetrievalCandidate],
+    plan: RetrievalPlan,
+    *,
+    tenant_id: str,
+) -> list[VerifiedEvidence]:
+    """Load discovered ids from PostgreSQL and keep only valid evidence."""
+
+    hydrated = _repository_hydrate(repository, candidates, plan, tenant_id=tenant_id)
+    if ctx.cfg.retrieval.fact_names:
+        hydrated = _attach_names(repository, hydrated, tenant_id=tenant_id)
+    return (ctx.verifier or CanonicalVerifier()).verify(
+        hydrated,
+        plan=plan,
+        tenant_id=tenant_id,
+        require_stable_id=True,
+        discovery=True,
+    )
+
+
+def _attach_names(
+    repository: Any, rows: Sequence[RetrievalCandidate], *, tenant_id: str
+) -> list[RetrievalCandidate]:
+    """Give facts the names of their subject and object.
+
+    A stored fact only holds the ids of its entities. Without the names the
+    answer model reads ``subject: 0652c2dd-...`` and cannot tell whose fact it
+    is.
+    """
+
+    get_names = getattr(repository, "get_canonical_names", None)
+    wanted = {
+        identifier
+        for row in rows
+        if row.predicate
+        for identifier in (_coerce_uuid(row.subject_id), _coerce_uuid(row.object_entity_id))
+        if identifier is not None
+    }
+    if not callable(get_names) or not wanted:
+        return list(rows)
+    try:
+        names = get_names(sorted(wanted, key=str), tenant_id=tenant_id)
+    except Exception as err:
+        raise CanonicalRepositoryUnavailableError("entity name lookup failed") from err
+    named = {str(key): value for key, value in names.items() if value}
+    return [
+        _replace_candidate(
+            row,
+            subject_name=row.subject_name or named.get(str(row.subject_id)),
+            object_entity_name=row.object_entity_name or named.get(str(row.object_entity_id)),
+        )
+        if row.predicate
+        else row
+        for row in rows
+    ]
+
+
+def _add_keyword_matches(
+    ctx: OrchestratorContext,
+    repository: MemoryRepository | Any,
+    plan: RetrievalPlan,
+    verified: list[VerifiedEvidence],
+    *,
+    tenant_id: str,
+) -> tuple[list[VerifiedEvidence], int]:
+    """Add the facts and episodes that share the question's words.
+
+    Vector search ranks whole memories by meaning and can miss a specific
+    name, title or number. Rows found both ways are marked, rows found only by
+    their words are loaded and verified like every other candidate. Returns
+    the rows and how many were new; the ranking merges the two orders.
+    """
+
+    search = getattr(repository, "keyword_search", None)
+    if not callable(search) or plan.intent not in {
+        RetrievalIntent.SEMANTIC,
+        RetrievalIntent.GENERAL,
+    }:
+        return verified, 0
+    try:
+        hits = _coerce_rows(search(plan.query, limit=plan.max_candidates, tenant_id=tenant_id))
+    except Exception as err:
+        # An extra source of candidates: without it, vector results still answer.
+        log.warning("keyword search failed: %s", err)
+        return verified, 0
+    scores = {
+        str(_field(hit, "claim_id") or _field(hit, "memory_id")): float(_field(hit, "score"))
+        for hit in hits
+    }
+    known = {row.identity for row in verified}
+    missing = [
+        DiscoveryCandidate(
+            memory_id=str(_field(hit, "memory_id")),
+            claim_id=str(_field(hit, "claim_id")) if _field(hit, "claim_id") else None,
+            tenant_id=tenant_id,
+        )
+        for hit in hits
+        if str(_field(hit, "claim_id") or _field(hit, "memory_id")) not in known
+    ]
+    if missing:
+        # A guessed label must not replace a fact that was found by its words.
+        unlabelled = plan.model_copy(update={"predicate_hint": None})
+        verified = verified + _hydrate_and_verify(
+            ctx, repository, missing, unlabelled, tenant_id=tenant_id
+        )
+    return [
+        row.model_copy(update={"keyword_score": scores[row.identity]})
+        if row.identity in scores
+        else row
+        for row in verified
+    ], len(missing)
 
 
 def _repository_retrieve(
@@ -1263,6 +1376,8 @@ def _dedupe_verified(rows: Sequence[VerifiedEvidence]) -> list[VerifiedEvidence]
             existing = out[existing_position]
             data = existing.model_dump()
             data["evidence_ids"] = list(dict.fromkeys([*existing.evidence_ids, *row.evidence_ids]))
+            if row.keyword_score is not None:
+                data["keyword_score"] = max(row.keyword_score, existing.keyword_score or 0.0)
             if row.provenance is not None:
                 provenance = existing.provenance
                 if provenance is None:
@@ -1333,7 +1448,37 @@ def _rank_and_limit_semantic_evidence(
         )
         ranked.append((score, row))
     ranked.sort(key=lambda item: item[0], reverse=True)
-    return [row for _, row in ranked[: plan.max_candidates]]
+    ordered = [row for _, row in ranked]
+    if any(row.keyword_score is not None for row in ordered):
+        ordered = _merge_by_rank(ordered)
+    return ordered[: plan.max_candidates]
+
+
+_RANK_MERGE_CONSTANT = 60  # the usual value of reciprocal rank fusion (Cormack et al., 2009)
+
+
+def _merge_by_rank(ordered: Sequence[VerifiedEvidence]) -> list[VerifiedEvidence]:
+    """Merge the order by meaning with the order by shared words.
+
+    Reciprocal rank fusion: each list gives a row 1 / (60 + its position), so
+    a row near the top of either list stays, one found by both moves up, and
+    the two kinds of scores never have to be compared.
+    """
+
+    found_by_words_only = {
+        id(row) for row in ordered if row.keyword_score is not None and row.retrieval_score is None
+    }
+    by_meaning = [row for row in ordered if id(row) not in found_by_words_only]
+    by_words = sorted(
+        (row for row in ordered if row.keyword_score is not None),
+        key=lambda row: row.keyword_score or 0.0,
+        reverse=True,
+    )
+    points: dict[int, float] = {}
+    for ranking in (by_meaning, by_words):
+        for position, row in enumerate(ranking, 1):
+            points[id(row)] = points.get(id(row), 0.0) + 1 / (_RANK_MERGE_CONSTANT + position)
+    return sorted(ordered, key=lambda row: points[id(row)], reverse=True)
 
 
 _PROFILE_PREDICATE_PRIORITY = {
@@ -1578,6 +1723,8 @@ def _finish_query(
             "such as project_orion as readable names and state qualifiers "
             "such as fictional only once. Prefer two to four concise sentences."
         )
+        if short and ctx.cfg.retrieval.check_person:
+            answer_system = f"{_CHECK_PERSON_RULE} {answer_system}"
         verdict: FrontierVerdict = frontier.answer(
             system_prompt=answer_system,
             msc=msc,
@@ -1641,6 +1788,13 @@ _SHORT_ANSWER_SYSTEM = (
     "example 7 May 2023, June 2023, 2022, the week before 9 June 2023), without "
     "relative words such as last year or next month and without words such as "
     "around."
+)
+
+# retrieval.check_person. It states the principle only: it does not say when to
+# choose a "not mentioned" option, which would give benchmark answers away.
+_CHECK_PERSON_RULE = (
+    "Check whom each fact is about: what one person did, has, feels or said is "
+    "not evidence about another person."
 )
 
 _EXACT_PREDICATE_TEMPLATES: dict[str, str] = {
