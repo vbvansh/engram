@@ -633,6 +633,36 @@ gpt-4.1-mini does pull more facts out of each message it keeps (4.1 against
 planning would then be paid per call instead of covered by the OpenCode
 subscription. muse-spark stays the storing model.
 
+## New baseline with current models (29 December 2026)
+
+muse-spark, the model that stored the conversations and planned the searches,
+was retired by its provider, and gpt-4.1-mini, which wrote the answers, shuts
+down in January 2027. The conversations were therefore stored again with
+current models. The Engram code is the same.
+
+| | Old: muse-spark stores, gpt-4.1-mini answers | New: DeepSeek v4.1 Flash stores, gpt-6-luna answers |
+|---|---|---|
+| Official F1 (all 1,986) | 57.8 | **60.1** |
+| J, judge gpt-4o-mini (1,540) | 73.0 | **74.6** |
+| J, judge gpt-6.1-terra (1,540) | 71.3 | **73.4** |
+| Strict (1,540) | 60.3% | **63.4%** |
+| Trick questions (LoCoMo rule) | **92.2%** | 82.3% |
+| Messages skipped by the gate | 27% | 22% |
+| Facts per stored message | 3.0 | 4.2 |
+| Median time per question | 16 s | 7 s |
+
+The higher official F1 is not luck (p=0.0006); the J gains could still be.
+Questions about a single fact improved with every judge. Trick questions got
+clearly worse: they ask about something the *other* person did, and the new
+answer model almost never says "not mentioned". Two models changed at once, so
+this table compares two setups, not two models. New experiments are compared
+with the new setup. gpt-6.1-terra is the judge that stays available after
+gpt-4o-mini shuts down on 14 January 2027.
+
+On the second benchmark, LongMemEval, the new setup gets 72.9% of a fixed
+sample of 70 questions right (official judge gpt-4o; about 10 points of
+uncertainty either way). The full 500 questions are still to come.
+
 ---
 
 ## Order of fixing
