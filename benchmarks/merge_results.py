@@ -18,6 +18,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run_locomo import format_summary, summarize  # noqa: E402
 
 
+def expand_runs(patterns: list[str]) -> list[str]:
+    """Expand wildcards ourselves: PowerShell passes them on unexpanded, and a
+    quoted pattern can also name runs that do not exist yet when it is typed."""
+    runs: list[str] = []
+    for p in patterns:
+        found = sorted(glob.glob(p)) if any(c in p for c in "*?[") else [p]
+        if not found:
+            raise SystemExit(f"error: no run matches {p}")
+        runs += found
+    return runs
+
+
 def load_rows(paths: list[str]) -> list[dict]:
     """Read rows from every run directory, de-duplicating re-runs.
 

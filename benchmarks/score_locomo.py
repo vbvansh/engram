@@ -58,7 +58,7 @@ from judge import (  # noqa: E402
     OpenCodeJudge,
     official_judge,
 )
-from merge_results import load_rows  # noqa: E402
+from merge_results import expand_runs, load_rows  # noqa: E402
 
 _stemmer = PorterStemmer()
 _smooth = SmoothingFunction().method1
@@ -243,6 +243,7 @@ def main() -> int:
     p.add_argument("--out", default=None,
                    help="output directory (default: the first run directory)")
     args = p.parse_args()
+    args.runs = expand_runs(args.runs)
     load_env_file()
 
     if args.judge and not args.rejudge_strict:

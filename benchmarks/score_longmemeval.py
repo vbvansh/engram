@@ -34,6 +34,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from envfile import load_env_file  # noqa: E402
 from judge import LONGMEMEVAL_OFFICIAL_JUDGE, SERIES_JUDGE, official_judge  # noqa: E402
+from merge_results import expand_runs  # noqa: E402
 from run_longmemeval import QUESTION_TYPES  # noqa: E402
 
 
@@ -83,6 +84,7 @@ def main() -> int:
                    help=f"grade with our fixed judge {SERIES_JUDGE} instead of the official one")
     p.add_argument("--workers", type=int, default=4)
     args = p.parse_args()
+    args.runs = expand_runs(args.runs)
     load_env_file()
     if len(args.runs) > 1 and not args.out:
         print("error: several runs need --out <folder>", file=sys.stderr)
