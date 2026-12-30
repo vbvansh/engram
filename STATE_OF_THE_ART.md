@@ -1,7 +1,7 @@
 # Memory systems on LoCoMo and LongMemEval: who Engram must be compared with
 
-Snapshot of 24 November 2026. Numbers were read from the papers and pages
-linked at the end; "self-reported" means the system's own authors or vendor
+Snapshot of 24 November 2026, shared-setup tables and section 5 updated on
+30 December 2026. Numbers were read from the papers and pages linked at the end; "self-reported" means the system's own authors or vendor
 measured it.
 
 ## 1. Read this before comparing any number
@@ -46,7 +46,7 @@ measured it.
 | EverMemOS (vs Zep 85.2, MemOS 80.8, Mem0 64.2) | 93.1 | gpt-4.1-mini, self-reported | [EverMemOS] |
 | Hindsight | 89.6 / 85.7 | Gemini-3 / GPT-OSS-120B, self-reported | [Hindsight] |
 | Mem0 hosted platform (2026) | 92.5 | gpt-4o answers and judge, top-200 retrieval, self-reported | [Mem0 2026] |
-| Independent harness, same setup for all (answer gpt-4.1-mini, judge gpt-4o-mini) | cachly 90.7, ThreadAtlas 88.9, **MemOS 88.8**, Maasv 87.7, Cognee 83.5, EverOS 82.8, Hindsight 82.0, **Mem0 77.7**, Letta 77.1, MemMachine 73.9, Supermemory 73.5, **Zep 63.8** | measured by MemTensor | [OmniMemEval] |
+| Shared harness, same setup for all (answer gpt-4.1-mini, judge gpt-4o-mini; snapshot 30 Dec 2026) | cachly 91.6, **MemOS 90.7**, ThreadAtlas 88.9, Maasv 87.7, CPersona 84.0, Cognee 83.5, EverOS 82.8, Hindsight 82.0, LCM-X 78.8, **Mem0 77.7**, Letta 77.1, MemMachine 73.9, mem9 73.6, Supermemory 73.5, MemoryLake 72.5, Viking 69.3, **Zep 63.8** | run by MemTensor, the makers of MemOS; cachly, ThreadAtlas, Maasv, CPersona and LCM-X run by their own teams | [OmniMemEval] |
 
 **Official LoCoMo F1** (the original paper's metric) is rarely reported by
 memory systems. The LoCoMo paper itself (50 conversations, not the 10 public
@@ -66,7 +66,7 @@ ones) gives overall F1: humans 87.9, best RAG (GPT-3.5) 41.4, GPT-4-turbo
 | Nemori | 74.6 / 64.2 | gpt-4.1-mini / gpt-4o-mini; full context 65.6 / 55.0 | [Nemori] |
 | Supermemory | 81.6 / 85.2 | gpt-4o / Gemini-3, self-reported | [Hindsight] table |
 | Hindsight | 91.4 / 83.6 | Gemini-3 / GPT-OSS-20B, self-reported | [Hindsight] |
-| Independent harness (gpt-4.1-mini, judge gpt-4o-mini) | Maasv 91.2, cachly 89.6, **MemOS 89.2**, LCM-X 87.0, ThreadAtlas 87.0, EverOS 80.4, **Zep 79.8**, Letta 77.7, Hindsight 72.2, Supermemory 66.1, MemMachine 63.6, **Mem0 56.0** | measured by MemTensor | [OmniMemEval] |
+| Shared harness (gpt-4.1-mini, judge gpt-4o-mini; snapshot 30 Dec 2026) | Maasv 91.2, cachly 90.4, CPersona 89.6, **MemOS 89.2**, LCM-X 87.0, ThreadAtlas 87.0, EverOS 80.4, **Zep (Graphiti) 79.8**, mem9 78.0, Letta 77.7, Hindsight 72.2, Supermemory 66.1, MemMachine 63.6, Viking 61.1, **Mem0 56.0**, Cognee 51.8 | run by MemTensor (makers of MemOS) or the systems' own teams | [OmniMemEval] |
 | 2026 vendor claims | Mem0 94.4 (another vendor measured 73.8), Synap 95.6, MemMachine 93.0 | self-reported | [Mem0 2026], [Maximem] |
 
 ## 4. Where Engram stands and what it has to beat
@@ -131,6 +131,40 @@ LongMemEval: only a 6-question pilot so far (4/6), so no number to report yet.
 - Report J (gpt-4o-mini judge), official F1 and per-category scores, with
   adversarial separate, and name the answer and judge models in every table.
 
+## 5. Published numbers or our own runs? (30 December 2026)
+
+**The same system gets very different scores depending on who runs it.** All
+outside runs below use gpt-4.1-mini as answer model:
+
+| | Its own team | Shared harness | T-MEM paper | RippleMem paper |
+|---|---|---|---|---|
+| Mem0, LoCoMo | 92.5 | 77.7 | 62.5 | 62.3 |
+| Zep, LoCoMo | 94.7 | 63.8 | 85.4 | 76.7 |
+| Mem0, LongMemEval-S | 94.4 | 56.0 | - | 58.4 |
+| Zep, LongMemEval-S | 90.2 | 79.8 | 69.8 | - |
+
+So published numbers give context, but a claim "Engram beats X" needs X run
+with the same models, prompts and judge as Engram.
+
+**What five recent papers compare with** (T-MEM, RuleMem, RippleMem, User as
+Code, Leto): Mem0 in 5 of 5, the full conversation without memory in 4, Zep in
+4, A-MEM and LangMem in 3; MemOS, EverMemOS, Hindsight, Letta and LightMem in 2.
+
+**Proposed for our paper:**
+1. A context table with published numbers (the shared harness), with Engram
+   added in exactly that setup. Its answer model and judge both shut down on
+   14 January 2027.
+2. A main table with everything run by us, same models and judges as Engram:
+   full conversation, plain RAG, Mem0, Zep (Graphiti), A-MEM, LangMem and
+   Hindsight on LoCoMo; MemOS if time allows.
+3. On LongMemEval only the cheap baselines in full: building a Zep memory takes
+   about 6 million model tokens per LoCoMo conversation (RippleMem, Table 3),
+   and a LongMemEval history is about four times as long, 500 times.
+
+**Engram on 30 December 2026** (DeepSeek stores, gpt-6-luna answers, fact names
+and keyword search): J 76.8 (judge gpt-4o-mini), 75.8 (gpt-6.1-terra), official
+F1 61.4 on LoCoMo; 72.9 on a 70-question sample of LongMemEval-S (gpt-4o).
+
 ## Sources
 
 - [LoCoMo] Maharana et al., ACL 2024 — <https://arxiv.org/abs/2402.17753>, code <https://github.com/snap-research/locomo>
@@ -145,5 +179,7 @@ LongMemEval: only a 6-question pilot so far (4/6), so no number to report yet.
 - [Hindsight] Vectorize, 2025 — <https://arxiv.org/abs/2512.12818>, code <https://github.com/vectorize-io/hindsight>
 - [Nemori] 2025 — <https://arxiv.org/abs/2508.03341>, code <https://github.com/nemori-ai/nemori>
 - [Memory-R1] 2025 — <https://arxiv.org/abs/2508.19828>; A-Mem <https://arxiv.org/abs/2502.12110>; MemoryOS <https://arxiv.org/abs/2506.06326>
-- [OmniMemEval] independent harness by MemTensor — <https://github.com/MemTensor/OmniMemEval/blob/main/docs/user_memory/results.md>
+- [T-MEM] 2026 — <https://arxiv.org/abs/2612.34037>; [RippleMem] 2026 — <https://arxiv.org/abs/2608.13334>; [RuleMem] 2026 — <https://arxiv.org/abs/2609.03915>; [User as Code] 2026 — <https://arxiv.org/abs/2606.16707>; [Leto] 2026 — <https://arxiv.org/abs/2611.33005>
+- [Mem0 research] <https://mem0.ai/research>; [Zep research] <https://www.getzep.com/research/> (as quoted by [OmniMemEval])
+- [OmniMemEval] shared harness by MemTensor (makers of MemOS) — <https://github.com/MemTensor/OmniMemEval/blob/main/docs/user_memory/results.md>
 - [Maximem] "State of AI memory 2026: claimed vs observed" — <https://www.maximem.ai/blog/state-of-ai-memory-2026-claimed-vs-observed>
