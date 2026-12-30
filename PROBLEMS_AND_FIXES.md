@@ -18,8 +18,8 @@ and how to fix each one. The numbers come from that test.
 | 8 | A stronger answer model breaks Engram's answer format | 138 of 1,986 answers lost with gpt-4.1-mini | Accept near-miss labels; ask again when the final answer is empty — **fixed**; gpt-4.1-mini measured (see result below) |
 | 9 | Right answers in the wrong words | 19 of 100 official-F1 points lost on answers judged right | Wording rules for short answers (lists, yes/no, bare dates) — **fixed** (see result below) |
 | 10 | Search stops too early | 208 of 453 wrong answers: the right memory was stored but never reached the answer model | Search deeper (30 instead of 12 memories), and also search by keywords — **fixed** (see results below) |
-| 12 | Found facts have no names | About one fact per question shows an internal id instead of a person or thing | Add the names — **fixed**, no measurable effect (see below) |
 | 11 | The store-or-skip gate throws away real facts | 27% of messages never stored; 45 of 453 wrong answers | Gate instruction for conversations between two people; store again — **proposed** |
+| 12 | Found facts have no names | About one fact per question shows an internal id instead of a person or thing | Add the names — **fixed**, no measurable effect (see below) |
 
 ---
 
