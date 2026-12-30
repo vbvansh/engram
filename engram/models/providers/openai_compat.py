@@ -514,17 +514,29 @@ class OpenAIResponsesFrontierProvider(FrontierLLMProvider):
         started = time.perf_counter()
         try:
             resp = self._call_responses(system=system_text, user=user_text)
+            raw_text = _response_output_text(resp)
+            try:
+                data = CoreModelProvider.extract_json(raw_text)
+            except CoreModelError:
+                # gpt-6-luna now and then (about 1 answer in 700) writes only the
+                # answer itself. Ask once more instead of losing the question.
+                log.info("openai_responses_frontier: reply is not JSON, asking again")
+                resp = self._call_responses(
+                    system=system_text,
+                    user=(
+                        f"{user_text}\n\nYour previous response was not valid JSON. "
+                        "Respond with ONLY the JSON object, no prose or fences."
+                    ),
+                )
+                raw_text = _response_output_text(resp)
+                data = CoreModelProvider.extract_json(raw_text)
         except openai.APIError as err:
             raise CoreModelError(f"openai-responses frontier API error: {err}") from err
-        latency_ms = (time.perf_counter() - started) * 1000
-        raw_text = _response_output_text(resp)
-
-        try:
-            data = CoreModelProvider.extract_json(raw_text)
         except CoreModelError as err:
             raise CoreModelError(
                 f"frontier returned unparseable output: {raw_text[:200]!r}"
             ) from err
+        latency_ms = (time.perf_counter() - started) * 1000
         verdict = _frontier_verdict(data, raw_text)
 
         usage = getattr(resp, "usage", None)

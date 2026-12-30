@@ -260,6 +260,42 @@ def test_openai_responses_frontier_parses_verdict():
     assert call.kwargs["reasoning"] == {"effort": "low"}
 
 
+def _responses_frontier(*replies: str):
+    from engram.models.providers.openai_compat import OpenAIResponsesFrontierProvider
+
+    provider = OpenAIResponsesFrontierProvider(
+        FrontierLlmConfig(
+            provider="openai_responses", api_key="sk-test", api_base="https://example.test/v1",
+            model_path="gpt-6-luna",
+        )
+    )
+    provider._client.responses.create = MagicMock(
+        side_effect=[MagicMock(output_text=text) for text in replies]
+    )
+    return provider
+
+
+def test_openai_responses_frontier_asks_again_when_the_reply_is_not_json():
+    provider = _responses_frontier("surfing, hiking", '{"verdict": "ANSWER", "answer": "surfing"}')
+
+    result = provider.answer(system_prompt="system", msc="context", user_query="question")
+
+    assert result.answer == "surfing"
+    first, second = provider._client.responses.create.call_args_list
+    assert "not valid JSON" not in first.kwargs["input"]
+    assert "not valid JSON" in second.kwargs["input"] and "context" in second.kwargs["input"]
+
+
+def test_openai_responses_frontier_asks_again_only_once():
+    from engram.models.core import CoreModelError
+
+    provider = _responses_frontier("surfing", "hiking")
+
+    with pytest.raises(CoreModelError, match="unparseable output: 'hiking'"):
+        provider.answer(system_prompt="system", msc="context", user_query="question")
+    assert provider._client.responses.create.call_count == 2
+
+
 def test_openai_responses_frontier_sends_opencode_session_header():
     from engram.models.providers.openai_compat import OpenAIResponsesFrontierProvider
 
