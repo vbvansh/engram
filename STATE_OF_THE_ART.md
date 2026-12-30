@@ -11,9 +11,9 @@ measured it.
   93.1 with gpt-4.1-mini. Many 2026 results use gpt-4.1-mini, GPT-5 or
   Gemini-3. Engram's runs use `muse-spark-1.3-contributor`.
 - **Who ran the test matters even more.** Mem0 on LoCoMo: 66.9 (its own
-  paper, 2025), 61.0–64.6 (MemOS and EverMemOS papers), 77.7 (an independent
+  paper, 2025), 61.0–64.6 (MemOS and EverMemOS papers), 77.7 (a shared
   harness), 92.5 (Mem0's 2026 hosted platform, self-reported). Zep: 66.0
-  (run by Mem0), 75.1 (run by Zep), 63.8 (independent harness).
+  (run by Mem0), 75.1 (run by Zep), 63.8 (shared harness).
 - **Same metric name, different test.** LoCoMo "J" (LLM-judge accuracy) is
   normally on the 1,540 non-adversarial questions with Mem0's judge prompt;
   LoCoMo "F1" is the original word-overlap score. LongMemEval is normally the
@@ -93,7 +93,7 @@ J **64.4**, official F1 52.9 — level with Mem0 (66.9) and Zep as run by Mem0
 (66.0), above LangMem (58.1). **With GPT-5** (low reasoning effort; run
 `locomo-m2-combined`, tracker E029): J 72.4, official F1 **60.9** — same
 correctness as gpt-4.1-mini, better wording. The gpt-4.1-mini result is the
-same answer model + judge as the independent harness in Table 2, where Zep
+same answer model + judge as the shared harness in Table 2, where Zep
 scored 63.8, Supermemory 73.5, MemMachine 73.9, Letta 77.1, Mem0 77.7 and
 MemOS 88.8 (their answer prompts may differ from ours).
 
