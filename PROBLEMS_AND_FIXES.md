@@ -17,7 +17,8 @@ and how to fix each one. The numbers come from that test.
 | 7 | Short answers say "No information available" too often | Normal questions 7 points worse in LoCoMo's official format | Drop the extra "otherwise say no information" rule from the short-answer instruction — **fixed** (see result below) |
 | 8 | A stronger answer model breaks Engram's answer format | 138 of 1,986 answers lost with gpt-4.1-mini | Accept near-miss labels; ask again when the final answer is empty — **fixed**; gpt-4.1-mini measured (see result below) |
 | 9 | Right answers in the wrong words | 19 of 100 official-F1 points lost on answers judged right | Wording rules for short answers (lists, yes/no, bare dates) — **fixed** (see result below) |
-| 10 | Search stops too early | 208 of 453 wrong answers: the right memory was stored but never reached the answer model | Search deeper (30 instead of 12 memories) — **fixed** (see result below) |
+| 10 | Search stops too early | 208 of 453 wrong answers: the right memory was stored but never reached the answer model | Search deeper (30 instead of 12 memories), and also search by keywords — **fixed** (see results below) |
+| 12 | Found facts have no names | About one fact per question shows an internal id instead of a person or thing | Add the names — **fixed**, no measurable effect (see below) |
 | 11 | The store-or-skip gate throws away real facts | 27% of messages never stored; 45 of 453 wrong answers | Gate instruction for conversations between two people; store again — **proposed** |
 
 ---
@@ -537,6 +538,31 @@ answer as before graded differently; the real change is about 3 questions.
 **Engram's LoCoMo result now:** official F1 **57.8**, J (gpt-4o-mini)
 **73.0** — single-hop 72.7, multi-hop 73.4, temporal 79.1, open-domain 53.1.
 
+**Second fix: keyword search (30 December 2026).** Some memories are far down
+the list by meaning but share a rare word with the question (a name, a title,
+a place). Engram now also searches the same facts and messages by words, with
+PostgreSQL's full-text search; a word found in few memories counts more. The
+two result lists are merged by position (reciprocal rank fusion with its usual
+constant, not tuned on this benchmark), and still only 30 results are kept.
+
+A check without any model showed how often the memory holding the answer
+reaches the answer model (1,339 questions): 85.8% before, **89.8%** with
+keyword search. Then all questions were asked again (DeepSeek stores, gpt-6-luna
+answers; both runs include the fix of problem 12):
+
+| | Vector search only | With keyword search |
+|---|---|---|
+| **LoCoMo official F1 (all 1,986)** | 60.4 | **61.4** (+1.0, not luck) |
+| J, judge gpt-6.1-terra (1,540) | 74.0% | **75.8%** (+1.9, not luck) |
+| J, judge gpt-4o-mini (1,540) | 75.3% | 76.8% (+1.5, could be luck) |
+| Strict (1,540) | 63.0% | **65.4%** (+2.4, not luck) |
+| Questions about one fact (J, gpt-6.1-terra) | 76.5% | **79.7%** (+3.2, not luck) |
+| Trick questions, LoCoMo's rule | 84.1% | 81.6% (could be luck) |
+| Median time per question | 6.5 s | 7.4 s |
+
+The gain comes from where it should: of the 77 questions whose memory keyword
+search newly found, 32 were right before and 60 are right now.
+
 ## 11. The store-or-skip gate throws away real facts
 
 **What happens.** Before storing a message pair, Engram asks a model whether
@@ -566,6 +592,21 @@ the 90 questions it lost, right answers fell from 65 to 32 (see
 
 **Fix (proposed).** Tell the gate that both turns may come from people and
 that any fact in either turn counts; then store all conversations again.
+
+## 12. Found facts have no names
+
+**What happens.** A stored fact only keeps the internal ids of its person and
+thing. On the main search path the names were never added back, so the answer
+model read `subject: 0652c2dd-...` instead of `Caroline`, and a filter compared
+the question's words with that id.
+
+**Cost.** Small. Most of what the answer model reads is the text of whole
+messages, which contains the names; only about one fact per question was
+affected.
+
+**Result — fixed.** Asked again over all questions, every difference could be
+luck (official F1 60.1 → 60.4, J with gpt-6.1-terra 73.4 → 74.0, trick
+questions 82.3% → 84.1%). The fix stays because it is correct.
 
 ## Answer-model comparison (experiments, not fixes)
 
