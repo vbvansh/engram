@@ -20,6 +20,7 @@ and how to fix each one. The numbers come from that test.
 | 10 | Search stops too early | 208 of 453 wrong answers: the right memory was stored but never reached the answer model | Search deeper (30 instead of 12 memories), and also search by keywords — **fixed** (see results below) |
 | 11 | The store-or-skip gate throws away real facts | 27% of messages never stored; 45 of 453 wrong answers | Gate instruction for conversations between two people; store again — **proposed** |
 | 12 | Found facts have no names | About one fact per question shows an internal id instead of a person or thing | Add the names — **fixed**, no measurable effect (see below) |
+| 13 | The answer model does not check whom a fact is about | 18% of trick questions wrong with gpt-6-luna | One sentence in the answer instruction — **fixed** (see result below) |
 
 ---
 
@@ -607,6 +608,29 @@ affected.
 **Result — fixed.** Asked again over all questions, every difference could be
 luck (official F1 60.1 → 60.4, J with gpt-6.1-terra 73.4 → 74.0, trick
 questions 82.3% → 84.1%). The fix stays because it is correct.
+
+## 13. The answer model does not check whom a fact is about
+
+**What happens.** LoCoMo's trick questions ask about something the *other*
+person did ("What does Melanie's necklace symbolize?" when it is Caroline's).
+With gpt-6-luna as answer model Engram fell for 18% of them (8% before).
+
+**Fix.** One sentence in the short-answer instruction: check whom each fact is
+about; what one person did, has, feels or said is not evidence about another
+person. It states only the principle and does not tell the model when to answer
+"not mentioned".
+
+**Result — fixed** (30 December 2026, all questions asked again, same memories):
+
+| | Without the rule | With the rule |
+|---|---|---|
+| **LoCoMo official F1 (all 1,986)** | 61.4 | **63.7** (+2.2, not luck) |
+| **Trick questions, LoCoMo's rule** | 81.6% | **92.2%** (+10.5, not luck) |
+| J, judge gpt-4o-mini (1,540) | 76.9% | 76.7% (could be luck) |
+| J, judge gpt-6.1-terra (1,540) | 76.0% | 75.7% (could be luck) |
+| "Not mentioned" on normal questions | 6 | 1 |
+
+Normal questions did not get worse. 63.7 is Engram's best official F1 so far.
 
 ## Answer-model comparison (experiments, not fixes)
 

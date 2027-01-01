@@ -101,9 +101,11 @@ retrieval:
   # the memories search missed ranked 13-30 (PROBLEMS_AND_FIXES problem 10).
   max_l1_vector_results: 30
   # On since 2026-12-30 (PROBLEMS_AND_FIXES problems 10 and 12): facts with names
-  # instead of ids, and keyword search next to the vector search.
+  # instead of ids, and keyword search next to the vector search. Since 2027-01-01
+  # also the short-answer rule "check whom each fact is about" (problem 13).
   fact_names: true
   keyword_search: true
+  check_person: true
   overview_budget_tokens: 6000
   full_doc_budget_tokens: 20000
 
