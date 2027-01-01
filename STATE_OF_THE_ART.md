@@ -1,7 +1,7 @@
 # Memory systems on LoCoMo and LongMemEval: who Engram must be compared with
 
-Snapshot of 24 November 2026, shared-setup tables and section 5 updated on
-30 December 2026. Numbers were read from the papers and pages linked at the end; "self-reported" means the system's own authors or vendor
+Snapshot of 24 November 2026, shared-setup tables updated on 30 December 2026,
+section 5 on 1 January 2027. Numbers were read from the papers and pages linked at the end; "self-reported" means the system's own authors or vendor
 measured it.
 
 ## 1. Read this before comparing any number
@@ -97,7 +97,7 @@ same answer model + judge as the shared harness in Table 2, where Zep
 scored 63.8, Supermemory 73.5, MemMachine 73.9, Letta 77.1, Mem0 77.7 and
 MemOS 88.8 (their answer prompts may differ from ours).
 
-LongMemEval: only a 6-question pilot so far (4/6), so no number to report yet.
+These are the runs up to December 2026; the newest results are in section 5.
 
 **Reading the tables:**
 - On the 2025 protocol, Engram's J (67.1) equals **Mem0 (66.9)** and **Zep as
@@ -161,9 +161,30 @@ Code, Leto): Mem0 in 5 of 5, the full conversation without memory in 4, Zep in
    about 6 million model tokens per LoCoMo conversation (RippleMem, Table 3),
    and a LongMemEval history is about four times as long, 500 times.
 
-**Engram on 30 December 2026** (DeepSeek stores, gpt-6-luna answers, fact names
-and keyword search): J 76.8 (judge gpt-4o-mini), 75.8 (gpt-6.1-terra), official
-F1 61.4 on LoCoMo; 72.9 on a 70-question sample of LongMemEval-S (gpt-4o).
+**Engram on 1 January 2027, in the shared setup** (answers gpt-4.1-mini, judge
+gpt-4o-mini, the harness's own prompts, all 1,540 questions; run with our own
+script, memories written by DeepSeek v4.1 Flash): **80.7** (single-hop 83.2,
+multi-hop 78.0, temporal 80.4, open-domain 66.7). In Table 2's shared row that
+is between Hindsight (82.0) and LCM-X (78.8), above Mem0 (77.7), below
+MemOS (90.7). Plain search and the full conversation still have to be measured
+in this setup.
+
+**Against no memory system** (LoCoMo in the official format, all run by us;
+answers gpt-6-luna with the same instruction, so only the memory differs):
+
+| | Text per question | J, gpt-4o-mini (1,540) | J, gpt-6.1-terra (1,540) | Official F1 (all 1,986) | Trick questions |
+|---|---|---|---|---|---|
+| Full conversation | 26,500 tokens | **88.1** | **86.6** | **67.3** | 68.6 |
+| Plain search over the messages | 4,100 tokens | 80.1 | 79.5 | 63.1 | 72.9 |
+| Engram | 3,900 tokens | 76.9 | 76.0 | 61.4 | **81.6** |
+
+All differences to Engram are larger than luck. Engram is better than plain
+search on trick questions and on date questions (78.8 against 72.6), worse on
+the rest. With a later answer rule for trick questions Engram reaches 63.7
+official F1 and 92.2 on trick questions (J 76.7); the baselines were not run
+with that rule.
+
+LongMemEval-S: 72.9 on a 70-question sample (gpt-4o).
 
 ## Sources
 

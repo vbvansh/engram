@@ -21,6 +21,7 @@ and how to fix each one. The numbers come from that test.
 | 11 | The store-or-skip gate throws away real facts | 27% of messages never stored; 45 of 453 wrong answers | Gate instruction for conversations between two people; store again — **proposed** |
 | 12 | Found facts have no names | About one fact per question shows an internal id instead of a person or thing | Add the names — **fixed**, no measurable effect (see below) |
 | 13 | The answer model does not check whom a fact is about | 18% of trick questions wrong with gpt-6-luna | One sentence in the answer instruction — **fixed** (see result below) |
+| 14 | The answer model never sees the original messages | Plain search over the messages beats Engram by 3 points on normal questions | Search the original messages too, and drop internal labels — **proposed** |
 
 ---
 
@@ -631,6 +632,34 @@ person. It states only the principle and does not tell the model when to answer
 | "Not mentioned" on normal questions | 6 | 1 |
 
 Normal questions did not get worse. 63.7 is Engram's best official F1 so far.
+
+## 14. The answer model never sees the original messages
+
+**What happens.** On 1 January 2027 Engram was compared with two simple methods
+that use no memory system. The answer model, its instruction and the judges
+were the same for all three.
+
+| | Text per question | J, judge gpt-4o-mini (1,540) | J, judge gpt-6.1-terra (1,540) | Official F1 (all 1,986) | Trick questions (LoCoMo rule) |
+|---|---|---|---|---|---|
+| Whole conversation | 26,500 tokens | **88.1%** | **86.6%** | **67.3** | 68.6% |
+| Plain search over the messages | 4,100 tokens | 80.1% | 79.5% | 63.1 | 72.9% |
+| Engram (without the rule of problem 13) | 3,900 tokens | 76.9% | 76.0% | 61.4 | **81.6%** |
+
+With the same amount of text, plain search answers more normal questions than
+Engram (not luck). Engram is better on date questions (78.8% against 72.6%) and
+on trick questions.
+
+**Likely cause.** Engram rewrites every message into a short summary and facts
+and shows only those. In none of 1,535 questions did the original message with
+the answer reach the answer model word for word. Small details get lost on the
+way: the nickname "Jo", or "aerial yoga" when another class was also mentioned.
+In addition, only about half of the evidence is useful text; the rest is ids,
+scores and revision numbers.
+
+**Proposed fix.** Search the original messages as well, and show the best ones
+next to the facts; then remove the internal labels. Plain search and Engram
+fail on different questions: 88.4% are answered right by at least one of them.
+That is the upper limit of combining them, not a forecast.
 
 ## Answer-model comparison (experiments, not fixes)
 
