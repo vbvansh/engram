@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -31,14 +32,27 @@ class ContextBuilder:
         session_context: str | None = None,
         user_query: str | None = None,
         context_window: int | None = None,
+        messages: Sequence[str] = (),
     ) -> str:
-        """Build MSC from canonical evidence and explicit uncertainty labels."""
+        """Build MSC from canonical evidence and explicit uncertainty labels.
+
+        ``messages`` are original messages from the event ledger; they share
+        the room for evidence with the facts.
+        """
 
         window = max(1, context_window or self.context_window)
         session_budget = int(window * self.session_share)
         evidence_budget = int(window * self.evidence_share)
         session = _fit_to_tokens(session_context or "", session_budget)
-        evidence = self._evidence_text(plan, assessment, evidence_budget)
+        original = "\n\n".join(messages)
+        evidence = self._evidence_text(
+            plan, assessment, evidence_budget - tok_mod.count_tokens(original)
+        )
+        if original:
+            evidence = (
+                f"### Stored facts and summaries\n{evidence or '(none)'}\n\n"
+                f"### Original messages, closest to the question first\n{original}"
+            )
         assessment_text = self._assessment_text(plan, assessment)
         query = _fit_to_tokens(user_query or plan.query, int(window * 0.10))
         parts = [assessment_text, "## Verified canonical memory\n" + (evidence or "(none)")]

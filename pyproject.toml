@@ -12,6 +12,7 @@ dependencies = [
     "pyyaml>=6.0.2",
     "openai>=1.40.0",
     "sentence-transformers>=3.3.0",
+    "numpy>=1.26",
     "neo4j>=5.25.0",
     "redis>=5.2.0",
     "jinja2>=3.1.4",

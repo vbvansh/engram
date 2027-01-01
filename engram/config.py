@@ -236,6 +236,11 @@ class RetrievalConfig(BaseModel):
     # Short answers: tell the answer model that a fact about one person is not
     # evidence about another. Only useful together with fact_names.
     check_person: bool = False
+    # Also search the original messages in the event ledger by meaning and show
+    # the best ones next to the facts. They take up to message_budget_tokens of
+    # the room for evidence, so the context does not get longer.
+    message_search: bool = False
+    message_budget_tokens: int = 2100
 
 
 class DecayConfig(BaseModel):

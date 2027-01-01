@@ -10,6 +10,8 @@ from uuid import UUID
 from engram.config import EngramConfig
 from engram.models.core import CompletionResult, CoreModelProvider
 from engram.models.frontier import FrontierLLMProvider, FrontierVerdict
+from engram.retrieval import messages as _messages
+from engram.retrieval.context import ContextBuilder
 from engram.retrieval.domain import (
     AnswerabilityState,
     RetrievalCandidate,
@@ -27,6 +29,7 @@ from engram.retrieval.orchestrator import (
 )
 from engram.retrieval.planner import AdaptivePlanner
 from engram.storage.memory_repository import MemoryClaim
+from engram.tokens import count_tokens
 from tests.integration.providers import DeterministicCoreProvider, DeterministicEmbeddingService
 
 
@@ -1173,6 +1176,110 @@ def test_merged_ranking_keeps_the_top_of_both_lists() -> None:
     # Without keyword results the order by meaning is untouched.
     only_vectors = _rank_and_limit_semantic_evidence(rows[:2], plan)
     assert [item.memory_id for item in only_vectors] == ["m1", "m2"]
+
+
+class MessagesRepository(NamedFactsRepository):
+    """NamedFactsRepository plus the ledger of original messages."""
+
+    messages = (
+        ("evt-1", "Caroline: My necklace stands for love, faith and strength."),
+        ("evt-2", "Melanie: I joined an aerial yoga class."),
+        ("evt-3", "Melanie: The weather was lovely."),
+    )
+
+    def list_messages(self, *, tenant_id: str) -> list[dict[str, Any]]:
+        assert tenant_id == "_default"
+        return [
+            {"event_id": key, "payload": {"turn_pair": {
+                "user": {"content": text, "timestamp": "2023-05-08T13:56:00"},
+                "assistant": {"content": ""},
+            }}}
+            for key, text in self.messages
+        ]
+
+
+class WordEmbedding(DeterministicEmbeddingService):
+    """One dimension per known word, so closeness is easy to follow."""
+
+    words = ("yoga", "melanie", "necklace", "weather")
+
+    def __init__(self) -> None:
+        self.batches: list[list[str]] = []
+
+    def embed(self, text: str) -> list[float]:
+        return [float(word in text.lower()) for word in self.words] + [0.01]
+
+    def embed_batch(self, texts: list[str]) -> list[list[float]]:
+        self.batches.append(texts)
+        return [self.embed(text) for text in texts]
+
+
+def _ask_with_messages(
+    repository: Any, *, embed: Any = None, budget: int = 2100, on: bool = True
+) -> tuple[str, Any]:
+    _messages._cache = _messages._VectorCache()
+    frontier = RecordingFrontier()
+    context = _context(repository, frontier, neo=MelanieDiscovery())
+    context.embed = embed or WordEmbedding()
+    context.cfg.retrieval.message_search = on
+    context.cfg.retrieval.message_budget_tokens = budget
+    result = run_query(context, session_id=None, query="Which yoga class has Melanie joined?")
+    return frontier.calls[0], result
+
+
+def test_message_search_shows_the_closest_original_messages_next_to_the_facts() -> None:
+    without, before = _ask_with_messages(MessagesRepository(), on=False)
+    shown, after = _ask_with_messages(MessagesRepository())
+
+    assert "aerial yoga" not in without and "###" not in without
+    assert before.retrieval_metadata.messages_shown == 0
+    facts, messages = shown.split("### Original messages")
+    assert "predicate: JOINED" in facts
+    assert "user: [2023-05-08T13:56:00] Melanie: I joined an aerial yoga class." in messages
+    order = [messages.index(word) for word in ("aerial yoga", "weather", "necklace")]
+    assert order == sorted(order)  # closest to the question first
+    assert after.retrieval_metadata.messages_shown == 3
+
+
+def test_messages_take_their_room_from_the_facts_and_stay_within_it() -> None:
+    shown, result = _ask_with_messages(MessagesRepository(), budget=45)
+    assert "aerial yoga" in shown and "necklace" not in shown
+    assert result.retrieval_metadata.messages_shown in (1, 2)
+
+    plan = RetrievalPlan(query="word", primary_route=RetrievalRoute.L2)
+    rows = [
+        VerifiedEvidence(memory_id=str(n), tenant_id="_default", body="word " * 100)
+        for n in range(20)
+    ]
+    assessment = EvidenceGate().assess(plan, rows, attempted_routes=[RetrievalRoute.L2])
+    builder = ContextBuilder(context_window=2000, evidence_share=0.7)
+    alone = builder.build(plan, assessment)
+    shared = builder.build(plan, assessment, messages=["hello " * 600])
+    assert shared.count("memory_id=") < alone.count("memory_id=")
+    assert abs(count_tokens(shared) - count_tokens(alone)) < 60
+
+
+def test_a_very_long_message_is_cut_to_the_budget() -> None:
+    class LongMessage(MessagesRepository):
+        messages = (("evt-1", "Melanie: yoga " + "blah " * 5000),)
+
+    shown, result = _ask_with_messages(LongMessage(), budget=100)
+    assert result.retrieval_metadata.messages_shown == 1
+    assert "Melanie: yoga" in shown and shown.count("blah") <= 100
+
+
+def test_message_vectors_are_computed_once() -> None:
+    repository, embed = MessagesRepository(), WordEmbedding()
+    _ask_with_messages(repository, embed=embed)
+    found = _messages.find_messages(repository, embed, "yoga", tenant_id="_default", budget=100)
+    assert "aerial yoga" in found[0]
+    assert [len(batch) for batch in embed.batches] == [3]
+
+
+def test_a_failing_message_search_leaves_the_facts() -> None:
+    shown, result = _ask_with_messages(NamedFactsRepository())  # has no ledger access
+    assert "predicate: JOINED" in shown and "###" not in shown
+    assert result.retrieval_metadata.messages_shown == 0
 
 
 def test_the_person_rule_is_only_sent_when_switched_on() -> None:

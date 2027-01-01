@@ -21,7 +21,8 @@ and how to fix each one. The numbers come from that test.
 | 11 | The store-or-skip gate throws away real facts | 27% of messages never stored; 45 of 453 wrong answers | Gate instruction for conversations between two people; store again — **proposed** |
 | 12 | Found facts have no names | About one fact per question shows an internal id instead of a person or thing | Add the names — **fixed**, no measurable effect (see below) |
 | 13 | The answer model does not check whom a fact is about | 18% of trick questions wrong with gpt-6-luna | One sentence in the answer instruction — **fixed** (see result below) |
-| 14 | The answer model never sees the original messages | Plain search over the messages beats Engram by 3 points on normal questions | Search the original messages too, and drop internal labels — **proposed** |
+| 14 | The answer model never sees the original messages | Plain search over the messages beats Engram by 3 points on normal questions | Search the original messages too — **built, off by default, not measured yet** |
+| 15 | Some questions are never searched by meaning | 102 of 1,540 questions: 26 right, plain search 79 — the whole gap to plain search | Always add the search by meaning to these question types — **proposed** |
 
 ---
 
@@ -649,17 +650,41 @@ With the same amount of text, plain search answers more normal questions than
 Engram (not luck). Engram is better on date questions (78.8% against 72.6%) and
 on trick questions.
 
-**Likely cause.** Engram rewrites every message into a short summary and facts
-and shows only those. In none of 1,535 questions did the original message with
-the answer reach the answer model word for word. Small details get lost on the
-way: the nickname "Jo", or "aerial yoga" when another class was also mentioned.
-In addition, only about half of the evidence is useful text; the rest is ids,
-scores and revision numbers.
+**What is missing.** Engram rewrites every message into a short summary and
+facts and shows only those. In none of 1,535 questions did the original message
+with the answer reach the answer model word for word. Small details get lost on
+the way: the nickname "Jo", or "aerial yoga" when another class was also
+mentioned. This explains single wrong answers, but not the gap in the table:
+that comes from problem 15.
 
-**Proposed fix.** Search the original messages as well, and show the best ones
-next to the facts; then remove the internal labels. Plain search and Engram
-fail on different questions: 88.4% are answered right by at least one of them.
-That is the upper limit of combining them, not a forecast.
+**Fix (built, off by default: `retrieval.message_search`).** Engram also
+searches the original messages by meaning and shows the best ones next to the
+facts. They take half of the room for evidence (2,100 tokens), so the text does
+not get longer. Messages the gate skipped are found too; messages whose memory
+was deleted are not. Plain search and Engram fail on different questions: 88.4%
+are answered right by at least one of them. That is the upper limit of combining
+them, not a forecast. Not measured yet.
+
+## 15. Some questions are never searched by meaning
+
+**What happens.** Engram first decides what kind of question it is. Questions it
+takes for an overview, a history or an exact fact go to their own kind of
+lookup, and some of them never reach the search by meaning. For overviews the
+answer model then often reads only an automatic note such as "This directory
+represents an empty branch".
+
+**Cost.** Same comparison as in problem 14 (J, judge gpt-4o-mini):
+
+| | Questions | Plain search right | Engram right |
+|---|---|---|---|
+| Searched by meaning | 1,438 | 1,155 | 1,158 |
+| Never searched by meaning | 102 | 79 | **26** |
+
+With the search by meaning Engram is level with plain search. The whole gap
+comes from the other 102 questions. The second judge (gpt-6.1-terra) shows the
+same.
+
+**Proposed fix.** Always add the search by meaning to these question types.
 
 ## Answer-model comparison (experiments, not fixes)
 

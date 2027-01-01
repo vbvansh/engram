@@ -305,6 +305,35 @@ def test_postgres_tenant_alias_hierarchy_overview_and_zip_artifact():
     assert repository.get_memory(commit.project.id, tenant_id="tenant-b") is None
 
 
+def test_postgres_list_messages():
+    repository, store = _postgres_repository()
+
+    def send(name: str, tenant: str = "tenant-ledger", event_type: str = "INGEST") -> str:
+        event_id, _ = store.record_event(
+            pair_id=f"{name}-{uuid.uuid4()}", session_id="s1", source="test",
+            event_type=event_type, payload={"turn_pair": {"user": {"content": name}}},
+            tenant_id=tenant,
+        )
+        return event_id
+
+    kept, skipped, deleted = send("kept"), send("skipped"), send("deleted")
+    send("own reply", event_type="QUERY")
+    send("stranger", tenant="tenant-ledger-other")
+    for event_id, status in ((kept, "ACTIVE"), (deleted, "DELETED")):
+        episode = repository.create_memory(
+            memory_type="EPISODE", tenant_id="tenant-ledger", origin_event_id=event_id,
+            status=status,
+        )
+        repository.record_evidence(
+            memory_id=episode.id, source_event_id=event_id, tenant_id="tenant-ledger"
+        )
+
+    # A skipped message has no memory but is still listed; a deleted one is not.
+    messages = repository.list_messages(tenant_id="tenant-ledger")
+    assert [m["event_id"] for m in messages] == [kept, skipped]
+    assert messages[0]["payload"]["turn_pair"]["user"]["content"] == "kept"
+
+
 def test_postgres_keyword_search_and_names():
     repository, _store = _postgres_repository()
     tenant = "tenant-words"

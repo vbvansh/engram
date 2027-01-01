@@ -3028,6 +3028,37 @@ class MemoryRepository:
         )
         return {cast(uuid.UUID, _uuid(row["id"])): str(row["canonical_name"]) for row in rows}
 
+    def list_messages(self, *, tenant_id: str | None = None) -> list[dict[str, Any]]:
+        """Every message sent to this tenant, as it was sent, oldest first.
+
+        Messages the gate skipped are included. Left out are messages whose
+        memory was deleted, and Engram's own replies (QUERY events), which are
+        not evidence.
+        """
+
+        tenant = self._tenant(tenant_id)
+        rows = (
+            self._tenant_connection(tenant)
+            .execute(
+                """
+                SELECT e.event_id, e.payload FROM events e
+                WHERE e.tenant_id = ? AND e.event_type = 'INGEST'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM memory_evidence v
+                      JOIN memory_nodes n ON n.tenant_id = v.tenant_id AND n.id = v.memory_id
+                      WHERE v.tenant_id = e.tenant_id AND v.source_event_id = e.event_id
+                        AND n.memory_type = 'EPISODE' AND n.status = 'DELETED'
+                  )
+                ORDER BY e.created_at, e.event_id
+                """,
+                (tenant,),
+            )
+            .fetchall()
+        )
+        return [
+            {"event_id": row["event_id"], "payload": json.loads(row["payload"])} for row in rows
+        ]
+
     def keyword_search(
         self, query: str, *, limit: int = 30, tenant_id: str | None = None
     ) -> list[dict[str, Any]]:

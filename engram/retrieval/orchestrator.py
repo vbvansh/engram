@@ -41,6 +41,7 @@ from engram.retrieval.domain import (
     VerifiedEvidence,
 )
 from engram.retrieval.evidence import CanonicalVerifier, EvidenceGate
+from engram.retrieval.messages import find_messages
 from engram.retrieval.planner import AdaptivePlanner
 from engram.tenancy import current_tenant_id
 
@@ -97,6 +98,7 @@ class RetrievalMetadata:
     routes_attempted: list[str] = field(default_factory=list)
     candidates_discovered: int = 0
     verified_evidence: int = 0
+    messages_shown: int = 0
     missing_evidence: list[str] = field(default_factory=list)
     conflicts: list[str] = field(default_factory=list)
     canonical_revision: int | None = None
@@ -120,6 +122,7 @@ class RetrievalMetadata:
             "routes_attempted": list(self.routes_attempted),
             "candidates_discovered": self.candidates_discovered,
             "verified_evidence": self.verified_evidence,
+            "messages_shown": self.messages_shown,
             "missing_evidence": list(self.missing_evidence),
             "conflicts": list(self.conflicts),
             "canonical_revision": self.canonical_revision,
@@ -1683,12 +1686,15 @@ def _finish_query(
         session_share=0.15,
         evidence_share=0.70,
     )
+    messages = _original_messages(ctx, query) if ctx.cfg.retrieval.message_search else []
+    md.messages_shown = len(messages)
     msc = builder.build(
         plan,
         assessment,
         session_context=session_context,
         user_query=answer_query,
         context_window=context_budget,
+        messages=messages,
     )
     md.total_context_tokens = tok_mod.count_tokens(msc)
     md.latency_ms["msc_assembly"] = (time.perf_counter() - started) * 1000
@@ -1755,6 +1761,23 @@ def _finish_query(
     md.reentries = 0
     _notify_step(on_step, md, "frontier_answer")
     return QueryResult(answer, md, assessment.state.value, assessment.verified_evidence)
+
+
+def _original_messages(ctx: OrchestratorContext, query: str) -> list[str]:
+    """The stored messages closest to the question, as they were sent."""
+
+    try:
+        return find_messages(
+            ctx.repository(),
+            ctx.embed,
+            query,
+            tenant_id=current_tenant_id(),
+            budget=ctx.cfg.retrieval.message_budget_tokens,
+        )
+    except Exception as err:
+        # An extra source of evidence: without it, the stored facts still answer.
+        log.warning("message search failed: %s", err)
+        return []
 
 
 # answer_style="short": the wording of LoCoMo's official QA prompt ("write an
